@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Document card -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,26 C31.8,26 30,27.8 30,30 L30,78 C30,80.2 31.8,82 34,82 L74,82 C76.2,82 78,80.2 78,78 L78,40 L64,26 Z" />
+    <!-- Folded corner -->
+    <path
+        android:fillColor="#BBDEFB"
+        android:pathData="M64,26 L64,40 L78,40 Z" />
+    <!-- Lines on document -->
+    <path
+        android:fillColor="#0F4C81"
+        android:pathData="M38,48 L64,48 L64,52 L38,52 Z" />
+    <path
+        android:fillColor="#1976D2"
+        android:pathData="M38,56 L58,56 L58,60 L38,60 Z" />
+    <path
+        android:fillColor="#1976D2"
+        android:pathData="M38,64 L52,64 L52,68 L38,68 Z" />
+    <!-- Checkmark badge -->
+    <path
+        android:fillColor="#00BFA5"
+        android:pathData="M69,62 m-12,0 a12,12 0 1,0 24,0 a12,12 0 1,0 -24,0" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M63.5,62 L67.2,65.7 L75,57.9 L76.8,59.7 L67.2,69.3 L61.7,63.8 Z" />
+</vector>
