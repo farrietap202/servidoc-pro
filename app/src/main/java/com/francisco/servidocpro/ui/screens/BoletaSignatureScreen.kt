@@ -1,5 +1,6 @@
 package com.francisco.servidocpro.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -21,8 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Clear
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
@@ -204,6 +205,115 @@ fun BoletaSignatureScreen(
                         modifier = Modifier.weight(0.7f)
                     )
                 }
+            }
+
+            // ==================== CARGADOR ORIGINAL Y CT ====================
+            SectionCard(title = "Cargador Original Disponible") {
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = b.originalChargerAvailable == true,
+                        onClick = { viewModel.updateBoleta { it.copy(originalChargerAvailable = true) } },
+                        shape = SegmentedButtonDefaults.itemShape(0, 2)
+                    ) {
+                        Text("Sí (Disponible)", fontWeight = FontWeight.Medium)
+                    }
+                    SegmentedButton(
+                        selected = b.originalChargerAvailable == false,
+                        onClick = {
+                            viewModel.updateBoleta {
+                                it.copy(originalChargerAvailable = false, chargerSerial = "")
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(1, 2)
+                    ) {
+                        Text("No", fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                AnimatedVisibility(visible = b.originalChargerAvailable == true) {
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = b.chargerSerial,
+                            onValueChange = { v -> viewModel.updateBoleta { it.copy(chargerSerial = v) } },
+                            label = { Text("CT / Serial del Cargador") },
+                            placeholder = { Text("Ingresa el CT manualmente...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
+            // ==================== REVISIÓN FÍSICA ====================
+            SectionCard(title = "Revisión Física del Equipo") {
+                val phys = b.physicalReview
+                PhysicalCheckRow(
+                    label = "Rayas",
+                    checked = phys.rayas,
+                    note = phys.rayasNote,
+                    onCheckedChange = { c ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayas = c)) }
+                    },
+                    onNoteChange = { n ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayasNote = n)) }
+                    }
+                )
+                PhysicalCheckRow(
+                    label = "Golpes",
+                    checked = phys.golpes,
+                    note = phys.golpesNote,
+                    onCheckedChange = { c ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpes = c)) }
+                    },
+                    onNoteChange = { n ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpesNote = n)) }
+                    }
+                )
+                PhysicalCheckRow(
+                    label = "Suciedad",
+                    checked = phys.suciedad,
+                    note = phys.suciedadNote,
+                    onCheckedChange = { c ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedad = c)) }
+                    },
+                    onNoteChange = { n ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedadNote = n)) }
+                    }
+                )
+                PhysicalCheckRow(
+                    label = "Flojo / Roto",
+                    checked = phys.flojoRoto,
+                    note = phys.flojoRotoNote,
+                    onCheckedChange = { c ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRoto = c)) }
+                    },
+                    onNoteChange = { n ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRotoNote = n)) }
+                    }
+                )
+                PhysicalCheckRow(
+                    label = "Desgaste",
+                    checked = phys.desgaste,
+                    note = phys.desgasteNote,
+                    onCheckedChange = { c ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgaste = c)) }
+                    },
+                    onNoteChange = { n ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgasteNote = n)) }
+                    }
+                )
+                PhysicalCheckRow(
+                    label = "Otros",
+                    checked = phys.otros,
+                    note = phys.otrosNote,
+                    onCheckedChange = { c ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otros = c)) }
+                    },
+                    onNoteChange = { n ->
+                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otrosNote = n)) }
+                    }
+                )
             }
 
             // ==================== PARTES (N° DE PARTE OPCIONAL) ====================
@@ -426,7 +536,7 @@ fun BoletaSignatureScreen(
                                 onClick = { viewModel.openLastPdf() },
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text("Abrir PDF")
                             }
@@ -444,6 +554,41 @@ fun BoletaSignatureScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun PhysicalCheckRow(
+    label: String,
+    checked: Boolean,
+    note: String,
+    onCheckedChange: (Boolean) -> Unit,
+    onNoteChange: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Checkbox(checked = checked, onCheckedChange = onCheckedChange)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                modifier = Modifier.width(98.dp)
+            )
+            OutlinedTextField(
+                value = note,
+                onValueChange = onNoteChange,
+                placeholder = { Text("Detalle (opcional)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

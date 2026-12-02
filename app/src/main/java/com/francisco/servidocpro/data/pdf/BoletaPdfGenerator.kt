@@ -2,6 +2,8 @@ package com.francisco.servidocpro.data.pdf
 
 import android.content.ContentValues
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,6 +14,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import com.francisco.servidocpro.R
 import com.francisco.servidocpro.data.generator.DocumentationGenerator
 import com.francisco.servidocpro.data.model.BoletaData
 import com.francisco.servidocpro.data.model.BoletaPartRow
@@ -55,7 +58,7 @@ object BoletaPdfGenerator {
         val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
         val page = pdfDocument.startPage(pageInfo)
 
-        drawBoletaPage(page.canvas, docInput, boleta)
+        drawBoletaPage(context, page.canvas, docInput, boleta)
 
         pdfDocument.finishPage(page)
 
@@ -101,7 +104,7 @@ object BoletaPdfGenerator {
         }
     }
 
-    private fun drawBoletaPage(canvas: Canvas, doc: DocumentationInput, b: BoletaData) {
+    private fun drawBoletaPage(context: Context, canvas: Canvas, doc: DocumentationInput, b: BoletaData) {
         canvas.drawColor(Color.WHITE)
 
         val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -135,8 +138,8 @@ object BoletaPdfGenerator {
         }
 
         // ==================== ENCABEZADO ====================
-        drawNetserLogo(canvas, MARGIN_L, 34f)
-        drawBrandLogoRight(canvas, b.brand, MARGIN_R - 54f, 26f)
+        drawNetserLogo(context, canvas, MARGIN_L, 24f)
+        drawBrandLogoRight(context, canvas, b.brand, MARGIN_R, 22f)
 
         val pTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
@@ -230,9 +233,11 @@ object BoletaPdfGenerator {
         y = maxOf(leftStartY + 78f, ry + 4f)
         val chSi = if (b.originalChargerAvailable == true) "X" else " "
         val chNo = if (b.originalChargerAvailable == false) "X" else " "
-        canvas.drawText("Cargador Original Disponible  SI ( $chSi )  NO ( $chNo )   Serial: ", MARGIN_L, y, pBold)
-        canvas.drawText(b.chargerSerial, MARGIN_L + 245f, y, pHand)
-        canvas.drawLine(MARGIN_L + 242f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
+        canvas.drawText("Cargador Original Disponible  SI ( $chSi )  NO ( $chNo )   Serial / CT: ", MARGIN_L, y, pBold)
+        if (b.originalChargerAvailable == true && b.chargerSerial.isNotBlank()) {
+            canvas.drawText(b.chargerSerial.take(36), MARGIN_L + 262f, y - 1f, pHand)
+        }
+        canvas.drawLine(MARGIN_L + 258f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
 
         // ==================== SECCIÓN 2: VALIDACIÓN DE FALLA ====================
         y += 10f
@@ -502,69 +507,92 @@ object BoletaPdfGenerator {
         drawSatisfactionFaces(canvas, pollX + 8f, y + 28f, b.satisfactionRating)
     }
 
-    private fun drawNetserLogo(canvas: Canvas, x: Float, y: Float) {
-        val blueDark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(15, 76, 129)
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-        }
-        val blueLight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(42, 145, 208)
-            style = Paint.Style.STROKE
-            strokeWidth = 1.6f
-        }
-        val oval1 = RectF(x, y, x + 28f, y + 18f)
-        canvas.drawArc(oval1, -40f, 280f, false, blueDark)
-        val oval2 = RectF(x + 4f, y + 3f, x + 24f, y + 15f)
-        canvas.drawArc(oval2, 130f, 250f, false, blueLight)
-
-        val pNetser = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(25, 40, 60)
-            textSize = 13.5f
-            letterSpacing = 0.08f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        }
-        canvas.drawText("NETSER", x + 34f, y + 14f, pNetser)
+    private fun drawNetserLogo(context: Context, canvas: Canvas, leftX: Float, topY: Float) {
+        val raw = BitmapFactory.decodeResource(context.resources, R.drawable.logo_netser) ?: return
+        val trimmed = trimWhitespace(raw)
+        val maxW = 138f
+        val maxH = 36f
+        val scale = minOf(maxW / trimmed.width.toFloat(), maxH / trimmed.height.toFloat())
+        val drawW = trimmed.width * scale
+        val drawH = trimmed.height * scale
+        val offsetY = topY + (maxH - drawH) / 2f
+        val dest = RectF(leftX, offsetY, leftX + drawW, offsetY + drawH)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(trimmed, null, dest, paint)
+        if (trimmed !== raw) trimmed.recycle()
+        raw.recycle()
     }
 
-    private fun drawBrandLogoRight(canvas: Canvas, brand: EquipmentBrand, x: Float, y: Float) {
-        when (brand) {
-            EquipmentBrand.HP -> {
-                val cx = x + 30f
-                val cy = y + 20f
-                val radius = 19f
-                val hpBlue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.rgb(0, 150, 214)
-                    style = Paint.Style.FILL
-                }
-                canvas.drawCircle(cx, cy, radius, hpBlue)
+    private fun drawBrandLogoRight(
+        context: Context,
+        canvas: Canvas,
+        brand: EquipmentBrand,
+        rightEdgeX: Float,
+        topY: Float
+    ) {
+        val resId = when (brand) {
+            EquipmentBrand.HP -> R.drawable.logo_hp
+            EquipmentBrand.LENOVO -> R.drawable.logo_lenovo
+        }
+        val raw = BitmapFactory.decodeResource(context.resources, resId) ?: return
+        val trimmed = trimWhitespace(raw)
+        val (maxW, maxH) = when (brand) {
+            EquipmentBrand.HP -> 42f to 42f
+            EquipmentBrand.LENOVO -> 96f to 28f
+        }
+        val scale = minOf(maxW / trimmed.width.toFloat(), maxH / trimmed.height.toFloat())
+        val drawW = trimmed.width * scale
+        val drawH = trimmed.height * scale
+        val boxTop = if (brand == EquipmentBrand.LENOVO) topY + 6f else topY
+        val dest = RectF(rightEdgeX - drawW, boxTop, rightEdgeX, boxTop + drawH)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(trimmed, null, dest, paint)
+        if (trimmed !== raw) trimmed.recycle()
+        raw.recycle()
+    }
 
-                val hpText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textSize = 24f
-                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
-                    textAlign = Paint.Align.CENTER
-                }
-                canvas.drawText("hp", cx - 1f, cy + 8.5f, hpText)
-            }
+    /**
+     * Recorta los bordes transparentes o blancos puros del logo para mantener
+     * su tamaño exacto y nitidez al posicionarlo en el encabezado del PDF.
+     */
+    private fun trimWhitespace(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
 
-            EquipmentBrand.LENOVO -> {
-                val rect = RectF(x - 16f, y + 7f, x + 54f, y + 31f)
-                val lenovoRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.rgb(226, 35, 26)
-                    style = Paint.Style.FILL
-                }
-                canvas.drawRoundRect(rect, 3f, 3f, lenovoRed)
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
 
-                val lenovoText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = Color.WHITE
-                    textSize = 14.5f
-                    typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-                    textAlign = Paint.Align.CENTER
+        for (y in 0 until h) {
+            val rowOffset = y * w
+            for (x in 0 until w) {
+                val c = pixels[rowOffset + x]
+                val a = Color.alpha(c)
+                if (a > 20) {
+                    val r = Color.red(c)
+                    val g = Color.green(c)
+                    val b = Color.blue(c)
+                    val isNearWhite = r > 245 && g > 245 && b > 245
+                    if (!isNearWhite) {
+                        if (x < minX) minX = x
+                        if (x > maxX) maxX = x
+                        if (y < minY) minY = y
+                        if (y > maxY) maxY = y
+                    }
                 }
-                canvas.drawText("Lenovo", rect.centerX(), rect.centerY() + 5.2f, lenovoText)
             }
         }
+
+        if (maxX < minX || maxY < minY) return src
+        val pad = 2
+        val left = (minX - pad).coerceAtLeast(0)
+        val top = (minY - pad).coerceAtLeast(0)
+        val cropW = (maxX - minX + 1 + pad * 2).coerceAtMost(w - left)
+        val cropH = (maxY - minY + 1 + pad * 2).coerceAtMost(h - top)
+        return Bitmap.createBitmap(src, left, top, cropW, cropH)
     }
 
     private fun drawCheckbox(
