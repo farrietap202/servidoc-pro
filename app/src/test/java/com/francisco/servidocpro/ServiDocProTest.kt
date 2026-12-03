@@ -140,4 +140,18 @@ class ServiDocProTest {
         assertEquals(0, AppUpdater.compareVersions("v1.0.0", "1.0.0"))
         assertTrue(AppUpdater.compareVersions("1.0.0", "1.1.0") < 0)
     }
+
+    @Test
+    fun quickInspectionText_containsAllRequiredCheckItems() {
+        val text = DocumentationGenerator.QUICK_INSPECTION_TEXT
+        assertTrue(text.startsWith("se valida numero de serial del equipo"))
+        assertTrue(text.contains("Bezel: ok"))
+        assertTrue(text.contains("Display: ok"))
+        assertTrue(text.contains("Top cover: ok"))
+        assertTrue(text.contains("Touchpad: ok"))
+        assertTrue(text.contains("Base enclousure: ok"))
+        assertTrue(text.contains("Keyboard: ok"))
+        assertTrue(text.contains("AC adapter: ok"))
+        assertTrue(text.contains("Ports: ok"))
+    }
 }

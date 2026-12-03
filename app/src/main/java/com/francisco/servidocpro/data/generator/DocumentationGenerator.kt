@@ -12,6 +12,17 @@ object DocumentationGenerator {
 
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 
+    const val QUICK_INSPECTION_TEXT: String =
+        "se valida numero de serial del equipo\n\n" +
+            "Bezel: ok\n\n" +
+            "Display: ok\n\n" +
+            "Top cover: ok\n\n" +
+            "Touchpad: ok\n\n" +
+            "Base enclousure: ok\n\n" +
+            "Keyboard: ok\n\n" +
+            "AC adapter: ok\n\n" +
+            "Ports: ok"
+
     fun buildProcedureSteps(input: DocumentationInput): List<String> {
         val customSteps = input.customProcedureSteps?.filter { it.isNotBlank() }
         if (!customSteps.isNullOrEmpty()) {

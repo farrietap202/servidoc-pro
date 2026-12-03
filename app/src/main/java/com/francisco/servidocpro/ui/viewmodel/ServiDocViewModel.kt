@@ -218,6 +218,14 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         return true
     }
 
+    fun copyInspectionToClipboard(): Boolean {
+        val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("Inspección Física", DocumentationGenerator.QUICK_INSPECTION_TEXT)
+        clipboard.setPrimaryClip(clip)
+        showMessage("Inspección copiada al portapapeles")
+        return true
+    }
+
     fun shareDocumentationText() {
         val text = _uiState.value.generatedText
         val intent = Intent(Intent.ACTION_SEND).apply {
