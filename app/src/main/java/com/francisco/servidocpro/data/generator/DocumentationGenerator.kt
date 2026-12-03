@@ -85,7 +85,9 @@ object DocumentationGenerator {
             ?: input.faultTemplate.diagnosis
 
         val componentsBlock = if (input.selectedComponents.isEmpty()) {
-            "   - No aplica (solo mantenimiento / software)"
+            val emptyLabel = input.faultTemplate.noComponentsText
+                ?: "No aplica (solo mantenimiento / software)"
+            "   - $emptyLabel"
         } else {
             input.selectedComponents.joinToString("\n") { "   - ${it.name}" }
         }
@@ -125,6 +127,9 @@ object DocumentationGenerator {
     }
 
     fun generateBoletaObservations(input: DocumentationInput): String {
+        if (input.faultTemplate.id == "cid_liquid_damage") {
+            return "Se evidencia daño ocasionado por derrame de líquido (CID). No se cambia parte y se anula garantía."
+        }
         val comps = input.selectedComponents
         return if (comps.isEmpty()) {
             "Se realiza diagnóstico y corrección de falla (${input.faultTemplate.title.lowercase()}). Equipo opera con normalidad."

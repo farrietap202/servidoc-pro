@@ -477,6 +477,27 @@ object FaultCatalog {
                 "El sistema operativo inicia correctamente con todos los controladores actualizados y el equipo supera las pruebas de funcionamiento"
             ),
             keywords = listOf("windows", "sistema operativo", "formateo", "reinstalar", "so", "corrupto")
+        ),
+
+        // === CID / DAÑO INDUCIDO POR EL CLIENTE ===
+        FaultTemplate(
+            id = "cid_liquid_damage",
+            title = "CID - Derrame de líquido (Anula garantía)",
+            category = FaultCategory.CID,
+            reportTitle = "Daño inducido por el cliente (CID) ocasionado por derrame de líquido",
+            faultDetail = "El equipo presenta evidencia física de derrame de líquido / corrosión / sulfatación en componentes internos",
+            diagnosis = "Durante la inspección técnica se constata evidente daño ocasionado por derrame de líquido (CID); no se realiza reemplazo de partes y se anula la garantía correspondiente",
+            verificationStep = "Se entrega el equipo al cliente en las mismas condiciones recibidas, informando la anulación de garantía por CID",
+            defaultComponentIds = emptyList(),
+            customProcedureSteps = listOf(
+                "Se realizó inspección física e interna del equipo documentando evidencia fotográfica",
+                "Se constató daño evidente ocasionado por derrame de líquido / sulfatación (CID)",
+                "No se efectuó cambio de partes y se procedió a anular la garantía por evidente daño ocasionado",
+                "Se ensambló nuevamente el equipo y se notificó al cliente la resolución de garantía por CID"
+            ),
+            noComponentsText = "No aplica (parte no reemplazada por CID / anulación de garantía)",
+            defaultClientConfirmation = "Se informa al cliente sobre el daño ocasionado por derrame de líquido (CID) y la anulación de garantía correspondiente; el cliente verifica la entrega del equipo.",
+            keywords = listOf("cid", "liquido", "líquido", "derrame", "agua", "cafe", "café", "mojado", "humedad", "sulfatacion", "corrosion", "anula garantia", "daño ocasionado")
         )
     )
 

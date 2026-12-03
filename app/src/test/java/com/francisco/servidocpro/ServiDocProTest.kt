@@ -154,4 +154,41 @@ class ServiDocProTest {
         assertTrue(text.contains("AC adapter: ok"))
         assertTrue(text.contains("Ports: ok"))
     }
+
+    @Test
+    fun cidLiquidDamage_usesSameTemplateStructureAndVoidsWarranty() {
+        val suggestion = AiDocumentationAssistant.analyzeLocally(
+            "CID por derrame de líquido en el equipo, no se cambia parte y se anula garantía"
+        )
+        assertEquals("cid_liquid_damage", suggestion.matchedFault.id)
+        assertTrue(suggestion.matchedComponents.isEmpty())
+
+        val input = DocumentationInput(
+            date = LocalDate.of(2026, 12, 2),
+            technicianName = "Francisco Arrieta Parajeles",
+            serviceType = ServiceType.ONSITE,
+            faultTemplate = suggestion.matchedFault,
+            selectedComponents = suggestion.matchedComponents,
+            customFaultDetail = suggestion.customFaultDetail,
+            clientConfirmation = suggestion.customClientConfirmation
+                ?: DocumentationInput.DEFAULT_CLIENT_CONFIRMATION
+        )
+        val doc = DocumentationGenerator.generate(input)
+        assertTrue(doc.contains("• Reporte de falla:"))
+        assertTrue(doc.contains("CID"))
+        assertTrue(doc.contains("No aplica (parte no reemplazada por CID / anulación de garantía)"))
+        assertTrue(doc.contains("anular la garantía"))
+    }
+
+    @Test
+    fun openLocalAi_handlesExtendedWorkWhileKeepingTemplateStructure() {
+        val suggestion = AiDocumentationAssistant.analyzeLocally(
+            "Se cambió placa madre y teclado, además se realizó limpieza interna, aplicación de pasta térmica y actualización de BIOS y drivers"
+        )
+        val steps = suggestion.customProcedureSteps.orEmpty()
+        assertTrue(steps.any { it.contains("limpieza interna", ignoreCase = true) })
+        assertTrue(steps.any { it.contains("pasta térmica", ignoreCase = true) })
+        assertTrue(steps.any { it.contains("BIOS", ignoreCase = true) })
+        assertTrue(steps.any { it.contains("controladores", ignoreCase = true) })
+    }
 }

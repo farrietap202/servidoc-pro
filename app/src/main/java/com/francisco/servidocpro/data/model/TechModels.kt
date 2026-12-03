@@ -26,7 +26,8 @@ enum class FaultCategory(val displayName: String) {
     STORAGE_MEMORY("Almacenamiento y RAM"),
     THERMAL_CHASSIS("Térmico, Bisagras y Chasis"),
     CONNECTIVITY_MEDIA("Wi-Fi, Audio y Cámara"),
-    SOFTWARE_FIRMWARE("BIOS y Sistema Operativo")
+    SOFTWARE_FIRMWARE("BIOS y Sistema Operativo"),
+    CID("CID / Daño Inducido")
 }
 
 enum class GrammaticalGender {
@@ -69,6 +70,8 @@ data class FaultTemplate(
     val verificationStep: String,
     val defaultComponentIds: List<String>,
     val customProcedureSteps: List<String>? = null,
+    val noComponentsText: String? = null,
+    val defaultClientConfirmation: String? = null,
     val keywords: List<String> = emptyList()
 )
 

@@ -21,6 +21,7 @@ import com.francisco.servidocpro.data.model.EquipmentBrand
 import com.francisco.servidocpro.data.model.FaultTemplate
 import com.francisco.servidocpro.data.model.LaptopComponent
 import com.francisco.servidocpro.data.model.PartReturnStatus
+import com.francisco.servidocpro.data.model.RepairOutcome
 import com.francisco.servidocpro.data.model.ServiceType
 import com.francisco.servidocpro.data.model.SignatureStroke
 import com.francisco.servidocpro.data.model.ThemeMode
@@ -158,7 +159,23 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 customReportTitle = null,
                 customFaultDetail = null,
                 customDiagnosis = null,
-                customProcedureSteps = null
+                customProcedureSteps = null,
+                clientConfirmation = fault.defaultClientConfirmation
+                    ?: DocumentationInput.DEFAULT_CLIENT_CONFIRMATION
+            )
+        }
+        if (fault.id == "cid_liquid_damage") {
+            updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) }
+        }
+    }
+
+    fun applyCidQuickAction() {
+        val cidFault = FaultCatalog.findFaultById("cid_liquid_damage")
+        selectFault(cidFault)
+        _uiState.update {
+            it.copy(
+                lastAiSuggestion = null,
+                snackbarMessage = "Modo CID aplicado: daño por líquido (anula garantía)"
             )
         }
     }
@@ -257,8 +274,14 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                     customReportTitle = suggestion.customReportTitle,
                     customFaultDetail = suggestion.customFaultDetail,
                     customDiagnosis = suggestion.customDiagnosis,
-                    customProcedureSteps = suggestion.customProcedureSteps
+                    customProcedureSteps = suggestion.customProcedureSteps,
+                    clientConfirmation = suggestion.customClientConfirmation
+                        ?: suggestion.matchedFault.defaultClientConfirmation
+                        ?: DocumentationInput.DEFAULT_CLIENT_CONFIRMATION
                 )
+            }
+            if (suggestion.matchedFault.id == "cid_liquid_damage") {
+                updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) }
             }
             _uiState.update {
                 it.copy(

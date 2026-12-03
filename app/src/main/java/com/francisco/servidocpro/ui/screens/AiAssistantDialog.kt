@@ -35,11 +35,12 @@ fun AiAssistantDialog(
     var notes by remember { mutableStateOf("") }
 
     val quickExamples = listOf(
+        "CID por derrame de líquido en el equipo, no se cambia parte y se anula garantía",
         "El equipo no enciende, cambié placa madre",
         "Puerto USB-C dañado, reemplacé placa madre",
         "Pantalla con líneas y bisagras rotas",
-        "Ventilador hace ruido y se calienta mucho",
-        "Teclado con teclas que no responden y batería inflada"
+        "Se cambió placa madre y teclado, limpieza interna, pasta térmica y actualización de BIOS y drivers",
+        "Ventilador hace ruido y se calienta mucho"
     )
 
     AlertDialog(
