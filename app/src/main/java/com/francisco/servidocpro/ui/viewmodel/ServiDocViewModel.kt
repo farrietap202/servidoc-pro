@@ -322,8 +322,40 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun generateAndSharePdf() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isGeneratingPdf = true) }
+            try {
+                val state = _uiState.value
+                val result = BoletaPdfGenerator.generateBoletaPdf(
+                    context = getApplication(),
+                    docInput = state.docInput,
+                    boleta = state.boleta
+                )
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPdf = false,
+                        lastGeneratedPdf = result
+                    )
+                }
+                sharePdfFile(result)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPdf = false,
+                        snackbarMessage = "Error al preparar PDF para compartir: ${e.localizedMessage ?: "intenta de nuevo"}"
+                    )
+                }
+            }
+        }
+    }
+
     fun shareLastPdf() {
         val pdf = _uiState.value.lastGeneratedPdf ?: return
+        sharePdfFile(pdf)
+    }
+
+    private fun sharePdfFile(pdf: GeneratedPdfResult) {
         val app = getApplication<Application>()
         val uri = FileProvider.getUriForFile(
             app,
@@ -338,7 +370,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         app.startActivity(
-            Intent.createChooser(intent, "Compartir o abrir Boleta PDF")
+            Intent.createChooser(intent, "Compartir Boleta PDF")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }

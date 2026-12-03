@@ -515,6 +515,23 @@ fun BoletaSignatureScreen(
                 }
             }
 
+            FilledTonalButton(
+                onClick = { viewModel.generateAndSharePdf() },
+                enabled = !state.isGeneratingPdf,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Outlined.Share, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Compartir PDF",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
             state.lastGeneratedPdf?.let { pdf ->
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
