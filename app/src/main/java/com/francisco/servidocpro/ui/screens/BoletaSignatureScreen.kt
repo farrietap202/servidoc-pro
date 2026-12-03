@@ -67,6 +67,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.BoletaPartRow
 import com.francisco.servidocpro.data.model.EquipmentBrand
 import com.francisco.servidocpro.data.model.PartReturnStatus
@@ -82,6 +83,8 @@ fun BoletaSignatureScreen(
     state: MainUiState,
     viewModel: ServiDocViewModel
 ) {
+    val lang = state.language
+    val isEn = lang == AppLanguage.EN
     val snackbarHostState = remember { SnackbarHostState() }
     val b = state.boleta
 
@@ -95,10 +98,18 @@ fun BoletaSignatureScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Boleta PDF y Firma Cliente", fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        if (isEn) "PDF Service Order & Signature" else "Boleta PDF y Firma Cliente",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = { viewModel.navigateTo(AppScreen.HOME) }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Volver")
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = if (isEn) "Back" else "Volver"
+                        )
                     }
                 }
             )
@@ -113,8 +124,7 @@ fun BoletaSignatureScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // ==================== MARCA (LOGO DERECHO DEL PDF) ====================
-            SectionCard(title = "Marca del Equipo (Logo en Boleta PDF)") {
+            SectionCard(title = if (isEn) "Device Brand (PDF Logo)" else "Marca del Equipo (Logo en Boleta PDF)") {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     EquipmentBrand.entries.forEachIndexed { idx, brand ->
                         SegmentedButton(
@@ -128,8 +138,7 @@ fun BoletaSignatureScreen(
                 }
             }
 
-            // ==================== DATOS DE ORDEN Y EQUIPO ====================
-            SectionCard(title = "Datos de la Boleta NETSER") {
+            SectionCard(title = if (isEn) "NETSER Service Order Data" else "Datos de la Boleta NETSER") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = b.caseId,
@@ -158,7 +167,7 @@ fun BoletaSignatureScreen(
                     OutlinedTextField(
                         value = b.productNumber,
                         onValueChange = { v -> viewModel.updateBoleta { it.copy(productNumber = v) } },
-                        label = { Text("Producto") },
+                        label = { Text(if (isEn) "Product" else "Producto") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
@@ -167,7 +176,9 @@ fun BoletaSignatureScreen(
                 OutlinedTextField(
                     value = b.modelName,
                     onValueChange = { v -> viewModel.updateBoleta { it.copy(modelName = v) } },
-                    label = { Text("Modelo del equipo (ej. HP EliteBook 840 G8)") },
+                    label = {
+                        Text(if (isEn) "Device Model (e.g. HP EliteBook 840 G8)" else "Modelo del equipo (ej. HP EliteBook 840 G8)")
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -175,7 +186,7 @@ fun BoletaSignatureScreen(
                 OutlinedTextField(
                     value = b.companyAndContact,
                     onValueChange = { v -> viewModel.updateBoleta { it.copy(companyAndContact = v) } },
-                    label = { Text("Empresa / Persona de Contacto") },
+                    label = { Text(if (isEn) "Company / Contact Person" else "Empresa / Persona de Contacto") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -184,7 +195,7 @@ fun BoletaSignatureScreen(
                     OutlinedTextField(
                         value = b.startTime,
                         onValueChange = { v -> viewModel.updateBoleta { it.copy(startTime = v) } },
-                        label = { Text("Hora Inicio") },
+                        label = { Text(if (isEn) "Start Time" else "Hora Inicio") },
                         placeholder = { Text("09:00") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -192,7 +203,7 @@ fun BoletaSignatureScreen(
                     OutlinedTextField(
                         value = b.endTime,
                         onValueChange = { v -> viewModel.updateBoleta { it.copy(endTime = v) } },
-                        label = { Text("Hora Fin") },
+                        label = { Text(if (isEn) "End Time" else "Hora Fin") },
                         placeholder = { Text("10:00") },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -200,7 +211,7 @@ fun BoletaSignatureScreen(
                     OutlinedTextField(
                         value = b.visitNumber,
                         onValueChange = { v -> viewModel.updateBoleta { it.copy(visitNumber = v) } },
-                        label = { Text("Visita") },
+                        label = { Text(if (isEn) "Visit" else "Visita") },
                         singleLine = true,
                         modifier = Modifier.weight(0.7f)
                     )
@@ -208,14 +219,14 @@ fun BoletaSignatureScreen(
             }
 
             // ==================== CARGADOR ORIGINAL Y CT ====================
-            SectionCard(title = "Cargador Original Disponible") {
+            SectionCard(title = if (isEn) "Original Charger Available" else "Cargador Original Disponible") {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = b.originalChargerAvailable == true,
                         onClick = { viewModel.updateBoleta { it.copy(originalChargerAvailable = true) } },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
                     ) {
-                        Text("Sí (Disponible)", fontWeight = FontWeight.Medium)
+                        Text(if (isEn) "Yes (Available)" else "Sí (Disponible)", fontWeight = FontWeight.Medium)
                     }
                     SegmentedButton(
                         selected = b.originalChargerAvailable == false,
@@ -236,8 +247,8 @@ fun BoletaSignatureScreen(
                         OutlinedTextField(
                             value = b.chargerSerial,
                             onValueChange = { v -> viewModel.updateBoleta { it.copy(chargerSerial = v) } },
-                            label = { Text("CT / Serial del Cargador") },
-                            placeholder = { Text("Ingresa el CT manualmente...") },
+                            label = { Text(if (isEn) "Charger CT / Serial" else "CT / Serial del Cargador") },
+                            placeholder = { Text(if (isEn) "Enter CT manually..." else "Ingresa el CT manualmente...") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -246,81 +257,64 @@ fun BoletaSignatureScreen(
             }
 
             // ==================== REVISIÓN FÍSICA ====================
-            SectionCard(title = "Revisión Física del Equipo") {
+            SectionCard(title = if (isEn) "Physical Inspection" else "Revisión Física del Equipo") {
                 val phys = b.physicalReview
+                val detailHint = if (isEn) "Details (optional)" else "Detalle (opcional)"
                 PhysicalCheckRow(
-                    label = "Rayas",
+                    label = if (isEn) "Scratches" else "Rayas",
                     checked = phys.rayas,
                     note = phys.rayasNote,
-                    onCheckedChange = { c ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayas = c)) }
-                    },
-                    onNoteChange = { n ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayasNote = n)) }
-                    }
+                    placeholder = detailHint,
+                    onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayas = c)) } },
+                    onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayasNote = n)) } }
                 )
                 PhysicalCheckRow(
-                    label = "Golpes",
+                    label = if (isEn) "Dents" else "Golpes",
                     checked = phys.golpes,
                     note = phys.golpesNote,
-                    onCheckedChange = { c ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpes = c)) }
-                    },
-                    onNoteChange = { n ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpesNote = n)) }
-                    }
+                    placeholder = detailHint,
+                    onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpes = c)) } },
+                    onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpesNote = n)) } }
                 )
                 PhysicalCheckRow(
-                    label = "Suciedad",
+                    label = if (isEn) "Dirt" else "Suciedad",
                     checked = phys.suciedad,
                     note = phys.suciedadNote,
-                    onCheckedChange = { c ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedad = c)) }
-                    },
-                    onNoteChange = { n ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedadNote = n)) }
-                    }
+                    placeholder = detailHint,
+                    onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedad = c)) } },
+                    onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedadNote = n)) } }
                 )
                 PhysicalCheckRow(
-                    label = "Flojo / Roto",
+                    label = if (isEn) "Loose/Broken" else "Flojo / Roto",
                     checked = phys.flojoRoto,
                     note = phys.flojoRotoNote,
-                    onCheckedChange = { c ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRoto = c)) }
-                    },
-                    onNoteChange = { n ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRotoNote = n)) }
-                    }
+                    placeholder = detailHint,
+                    onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRoto = c)) } },
+                    onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRotoNote = n)) } }
                 )
                 PhysicalCheckRow(
-                    label = "Desgaste",
+                    label = if (isEn) "Wear" else "Desgaste",
                     checked = phys.desgaste,
                     note = phys.desgasteNote,
-                    onCheckedChange = { c ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgaste = c)) }
-                    },
-                    onNoteChange = { n ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgasteNote = n)) }
-                    }
+                    placeholder = detailHint,
+                    onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgaste = c)) } },
+                    onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgasteNote = n)) } }
                 )
                 PhysicalCheckRow(
-                    label = "Otros",
+                    label = if (isEn) "Other" else "Otros",
                     checked = phys.otros,
                     note = phys.otrosNote,
-                    onCheckedChange = { c ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otros = c)) }
-                    },
-                    onNoteChange = { n ->
-                        viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otrosNote = n)) }
-                    }
+                    placeholder = detailHint,
+                    onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otros = c)) } },
+                    onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otrosNote = n)) } }
                 )
             }
 
-            // ==================== PARTES (N° DE PARTE OPCIONAL) ====================
-            SectionCard(title = "Partes en Boleta (${b.parts.size})") {
+            // ==================== PARTES ====================
+            SectionCard(title = if (isEn) "Parts on Service Order (${b.parts.size})" else "Partes en Boleta (${b.parts.size})") {
                 if (b.parts.isEmpty()) {
                     Text(
-                        text = "Sin componentes físicos seleccionados.",
+                        text = if (isEn) "No physical parts selected." else "Sin componentes físicos seleccionados.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -342,7 +336,7 @@ fun BoletaSignatureScreen(
                                             cur.copy(parts = updated)
                                         }
                                     },
-                                    label = { Text("N° de Parte") },
+                                    label = { Text(if (isEn) "Part #" else "N° de Parte") },
                                     singleLine = true,
                                     modifier = Modifier.weight(0.9f)
                                 )
@@ -355,7 +349,7 @@ fun BoletaSignatureScreen(
                                             cur.copy(parts = updated)
                                         }
                                     },
-                                    label = { Text("Descripción") },
+                                    label = { Text(if (isEn) "Description" else "Descripción") },
                                     singleLine = true,
                                     modifier = Modifier.weight(1.3f)
                                 )
@@ -374,7 +368,7 @@ fun BoletaSignatureScreen(
                                                 cur.copy(parts = updated)
                                             }
                                         },
-                                        label = { Text(st.label) }
+                                        label = { Text(st.label(lang)) }
                                     )
                                 }
                             }
@@ -389,12 +383,12 @@ fun BoletaSignatureScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("+ Agregar otra fila de parte")
+                    Text(if (isEn) "+ Add another part row" else "+ Agregar otra fila de parte")
                 }
             }
 
-            // ==================== RESULTADO Y REVISIÓN ====================
-            SectionCard(title = "Resultado del Servicio") {
+            // ==================== RESULTADO ====================
+            SectionCard(title = if (isEn) "Service Result" else "Resultado del Servicio") {
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -402,17 +396,17 @@ fun BoletaSignatureScreen(
                     FilterChip(
                         selected = b.outcome == RepairOutcome.COMPLETA,
                         onClick = { viewModel.updateBoleta { it.copy(outcome = RepairOutcome.COMPLETA) } },
-                        label = { Text("Reparación Completa") }
+                        label = { Text(if (isEn) "Repair Completed" else "Reparación Completa") }
                     )
                     FilterChip(
                         selected = b.outcome == RepairOutcome.INCOMPLETA,
                         onClick = { viewModel.updateBoleta { it.copy(outcome = RepairOutcome.INCOMPLETA) } },
-                        label = { Text("Incompleta") }
+                        label = { Text(if (isEn) "Incomplete" else "Incompleta") }
                     )
                     FilterChip(
                         selected = b.outcome == RepairOutcome.CANCELADO,
                         onClick = { viewModel.updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) } },
-                        label = { Text("Cancelado") }
+                        label = { Text(if (isEn) "Cancelled" else "Cancelado") }
                     )
                 }
                 Spacer(Modifier.height(6.dp))
@@ -423,16 +417,19 @@ fun BoletaSignatureScreen(
                             viewModel.updateBoleta { it.copy(documentedInGitlab = checked) }
                         }
                     )
-                    Text("Documentado en Gitlab", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (isEn) "Documented in Gitlab" else "Documentado en Gitlab",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
                 }
             }
 
-            // ==================== FIRMA TÁCTIL DEL CLIENTE ====================
-            SectionCard(title = "Firma del Cliente y Calificación") {
+            // ==================== FIRMA TÁCTIL Y CALIFICACIÓN ====================
+            SectionCard(title = if (isEn) "Client Signature & Rating" else "Firma del Cliente y Calificación") {
                 OutlinedTextField(
                     value = b.clientFullName,
                     onValueChange = { v -> viewModel.updateBoleta { it.copy(clientFullName = v) } },
-                    label = { Text("Nombre y Apellido del Cliente") },
+                    label = { Text(if (isEn) "Client Full Name" else "Nombre y Apellido del Cliente") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -440,7 +437,8 @@ fun BoletaSignatureScreen(
                 Spacer(Modifier.height(10.dp))
 
                 Text(
-                    text = "Calificación del servicio (1 al 10): ${b.satisfactionRating}",
+                    text = if (isEn) "Service rating (1 to 10): ${b.satisfactionRating}"
+                    else "Calificación del servicio (1 al 10): ${b.satisfactionRating}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -468,14 +466,14 @@ fun BoletaSignatureScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Firma en pantalla táctil",
+                        text = if (isEn) "Touchscreen signature" else "Firma en pantalla táctil",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     OutlinedButton(onClick = { viewModel.clearSignature() }) {
                         Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Limpiar")
+                        Text(if (isEn) "Clear" else "Limpiar")
                     }
                 }
 
@@ -483,6 +481,7 @@ fun BoletaSignatureScreen(
 
                 SignaturePad(
                     strokes = b.signatureStrokes,
+                    placeholderText = if (isEn) "Sign here with your finger" else "Firme aquí con el dedo",
                     onStrokeComplete = { stroke, w, h ->
                         viewModel.addSignatureStroke(stroke, w, h)
                     }
@@ -508,7 +507,7 @@ fun BoletaSignatureScreen(
                     Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Generar y Descargar Boleta PDF",
+                        text = if (isEn) "Generate & Download PDF Order" else "Generar y Descargar Boleta PDF",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -526,7 +525,7 @@ fun BoletaSignatureScreen(
                 Icon(Icons.Outlined.Share, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Compartir PDF",
+                    text = if (isEn) "Share PDF" else "Compartir PDF",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -543,7 +542,7 @@ fun BoletaSignatureScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "PDF listo: ${pdf.fileName}",
+                            text = if (isEn) "PDF ready: ${pdf.fileName}" else "PDF listo: ${pdf.fileName}",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -555,7 +554,7 @@ fun BoletaSignatureScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Abrir PDF")
+                                Text(if (isEn) "Open PDF" else "Abrir PDF")
                             }
                             OutlinedButton(
                                 onClick = { viewModel.shareLastPdf() },
@@ -563,7 +562,7 @@ fun BoletaSignatureScreen(
                             ) {
                                 Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Compartir")
+                                Text(if (isEn) "Share" else "Compartir")
                             }
                         }
                     }
@@ -580,6 +579,7 @@ private fun PhysicalCheckRow(
     label: String,
     checked: Boolean,
     note: String,
+    placeholder: String,
     onCheckedChange: (Boolean) -> Unit,
     onNoteChange: (String) -> Unit
 ) {
@@ -602,7 +602,7 @@ private fun PhysicalCheckRow(
             OutlinedTextField(
                 value = note,
                 onValueChange = onNoteChange,
-                placeholder = { Text("Detalle (opcional)") },
+                placeholder = { Text(placeholder) },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
             )
@@ -613,6 +613,7 @@ private fun PhysicalCheckRow(
 @Composable
 private fun SignaturePad(
     strokes: List<SignatureStroke>,
+    placeholderText: String,
     onStrokeComplete: (SignatureStroke, Float, Float) -> Unit
 ) {
     val activePoints = remember { mutableStateListOf<Offset>() }
@@ -665,7 +666,6 @@ private fun SignaturePad(
                 )
                 val inkColor = Color(0xFF0F2050)
 
-                // Línea guía de firma
                 drawLine(
                     color = Color(0xFFDDE3EC),
                     start = Offset(24f, size.height - 34f),
@@ -698,7 +698,7 @@ private fun SignaturePad(
 
             if (strokes.isEmpty() && activePoints.isEmpty()) {
                 Text(
-                    text = "Firme aquí con el dedo",
+                    text = placeholderText,
                     color = Color(0xFF94A3B8),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.align(Alignment.Center)

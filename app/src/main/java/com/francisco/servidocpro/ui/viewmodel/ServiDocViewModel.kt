@@ -13,9 +13,12 @@ import com.francisco.servidocpro.data.catalog.FaultCatalog
 import com.francisco.servidocpro.data.generator.AiDocumentationAssistant
 import com.francisco.servidocpro.data.generator.AiSuggestion
 import com.francisco.servidocpro.data.generator.DocumentationGenerator
+import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.BoletaData
 import com.francisco.servidocpro.data.model.BoletaPartRow
 import com.francisco.servidocpro.data.model.CeaEscalation
+import com.francisco.servidocpro.data.model.CidCause
+import com.francisco.servidocpro.data.model.CidState
 import com.francisco.servidocpro.data.model.DocumentationInput
 import com.francisco.servidocpro.data.model.EquipmentBrand
 import com.francisco.servidocpro.data.model.FaultTemplate
@@ -45,8 +48,10 @@ enum class AppScreen {
 
 data class MainUiState(
     val currentScreen: AppScreen = AppScreen.HOME,
+    val language: AppLanguage = AppLanguage.ES,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val docInput: DocumentationInput = DocumentationInput(
+        language = AppLanguage.ES,
         date = LocalDate.now(),
         technicianName = AppPreferences.DEFAULT_TECHNICIAN,
         serviceType = ServiceType.ONSITE,
@@ -75,9 +80,11 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private fun buildInitialState(): MainUiState {
+        val lang = prefs.language
         val defaultFault = FaultCatalog.findFaultById("no_power")
         val defaultComponents = FaultCatalog.getDefaultComponentsFor(defaultFault)
         val initialDoc = DocumentationInput(
+            language = lang,
             date = LocalDate.now(),
             technicianName = prefs.technicianName,
             serviceType = ServiceType.ONSITE,
@@ -95,6 +102,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             }
         )
         return MainUiState(
+            language = lang,
             themeMode = prefs.themeMode,
             docInput = initialDoc,
             generatedText = DocumentationGenerator.generate(initialDoc),
@@ -130,6 +138,20 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun toggleLanguage() {
+        val next = if (_uiState.value.language == AppLanguage.ES) AppLanguage.EN else AppLanguage.ES
+        prefs.language = next
+        _uiState.update { state ->
+            val updatedDoc = state.docInput.copy(language = next)
+            state.copy(
+                language = next,
+                docInput = updatedDoc,
+                generatedText = DocumentationGenerator.generate(updatedDoc),
+                snackbarMessage = if (next == AppLanguage.EN) "Language switched to English" else "Idioma cambiado a Español"
+            )
+        }
+    }
+
     fun navigateTo(screen: AppScreen) {
         _uiState.update { it.copy(currentScreen = screen) }
     }
@@ -151,7 +173,8 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun selectFault(fault: FaultTemplate) {
-        val defaultComps = FaultCatalog.getDefaultComponentsFor(fault)
+        val currentCid = _uiState.value.docInput.cid
+        val defaultComps = if (currentCid.enabled) emptyList() else FaultCatalog.getDefaultComponentsFor(fault)
         updateDoc {
             it.copy(
                 faultTemplate = fault,
@@ -159,25 +182,57 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 customReportTitle = null,
                 customFaultDetail = null,
                 customDiagnosis = null,
-                customProcedureSteps = null,
-                clientConfirmation = fault.defaultClientConfirmation
-                    ?: DocumentationInput.DEFAULT_CLIENT_CONFIRMATION
+                customProcedureSteps = null
             )
-        }
-        if (fault.id == "cid_liquid_damage") {
-            updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) }
         }
     }
 
-    fun applyCidQuickAction() {
-        val cidFault = FaultCatalog.findFaultById("cid_liquid_damage")
-        selectFault(cidFault)
-        _uiState.update {
-            it.copy(
-                lastAiSuggestion = null,
-                snackbarMessage = "Modo CID aplicado: daño por líquido (anula garantía)"
+    fun toggleCidMode() {
+        val isEn = _uiState.value.language == AppLanguage.EN
+        val currentlyEnabled = _uiState.value.docInput.cid.enabled
+        val newEnabled = !currentlyEnabled
+        updateDoc { cur ->
+            cur.copy(
+                cid = cur.cid.copy(enabled = newEnabled),
+                selectedComponents = if (newEnabled) emptyList() else FaultCatalog.getDefaultComponentsFor(cur.faultTemplate),
+                customDiagnosis = null,
+                customProcedureSteps = null
             )
         }
+        updateBoleta {
+            it.copy(outcome = if (newEnabled) RepairOutcome.CANCELADO else RepairOutcome.COMPLETA)
+        }
+        showMessage(
+            when {
+                newEnabled && isEn -> "CID Mode enabled: select CID cause & verify reported fault"
+                newEnabled -> "Modo CID activado: selecciona la causa y valida la falla reportada"
+                isEn -> "CID Mode disabled (Standard repair)"
+                else -> "Modo CID desactivado (Reparación estándar)"
+            }
+        )
+    }
+
+    fun setCidCause(cause: CidCause) {
+        updateDoc { cur ->
+            cur.copy(
+                cid = cur.cid.copy(enabled = true, cause = cause),
+                customDiagnosis = null,
+                customProcedureSteps = null
+            )
+        }
+        updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) }
+    }
+
+    fun updateCustomReportTitle(value: String) {
+        updateDoc { it.copy(customReportTitle = value.ifBlank { null }) }
+    }
+
+    fun updateCustomFaultDetail(value: String) {
+        updateDoc { it.copy(customFaultDetail = value.ifBlank { null }) }
+    }
+
+    fun updateCustomDiagnosis(value: String) {
+        updateDoc { it.copy(customDiagnosis = value.ifBlank { null }) }
     }
 
     fun toggleComponent(component: LaptopComponent) {
@@ -200,15 +255,18 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resetToTodayAndClearCustom() {
+        val lang = _uiState.value.language
         val defaultFault = FaultCatalog.findFaultById("no_power")
         val defaultComps = FaultCatalog.getDefaultComponentsFor(defaultFault)
         _uiState.update { state ->
             val freshDoc = DocumentationInput(
+                language = lang,
                 date = LocalDate.now(),
                 technicianName = prefs.technicianName,
                 serviceType = ServiceType.ONSITE,
                 faultTemplate = defaultFault,
-                selectedComponents = defaultComps
+                selectedComponents = defaultComps,
+                cid = CidState(enabled = false)
             )
             state.copy(
                 docInput = freshDoc,
@@ -221,73 +279,93 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 ),
                 lastAiSuggestion = null,
                 lastGeneratedPdf = null,
-                snackbarMessage = "Formulario reiniciado para un nuevo servicio"
+                snackbarMessage = if (lang == AppLanguage.EN) {
+                    "Both screens cleared for a new service"
+                } else {
+                    "Ambas pantallas limpiadas para empezar desde 0"
+                }
             )
         }
     }
 
     fun copyDocumentationToClipboard(): Boolean {
+        val lang = _uiState.value.language
         val text = _uiState.value.generatedText
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("Documentación Técnica", text)
+        val clip = ClipData.newPlainText("Documentation", text)
         clipboard.setPrimaryClip(clip)
-        showMessage("Documentación copiada al portapapeles")
+        showMessage(if (lang == AppLanguage.EN) "Documentation copied to clipboard" else "Documentación copiada al portapapeles")
         return true
     }
 
     fun copyInspectionToClipboard(): Boolean {
+        val lang = _uiState.value.language
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        val clip = ClipData.newPlainText("Inspección Física", DocumentationGenerator.QUICK_INSPECTION_TEXT)
+        val clip = ClipData.newPlainText("Inspection", DocumentationGenerator.quickInspectionText(lang))
         clipboard.setPrimaryClip(clip)
-        showMessage("Inspección copiada al portapapeles")
+        showMessage(if (lang == AppLanguage.EN) "Inspection copied to clipboard" else "Inspección copiada al portapapeles")
         return true
     }
 
     fun shareDocumentationText() {
+        val lang = _uiState.value.language
         val text = _uiState.value.generatedText
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Documentación Técnica - ${_uiState.value.docInput.faultTemplate.title}")
+            putExtra(
+                Intent.EXTRA_SUBJECT,
+                if (lang == AppLanguage.EN) "Technical Documentation" else "Documentación Técnica"
+            )
             putExtra(Intent.EXTRA_TEXT, text)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         getApplication<Application>().startActivity(
-            Intent.createChooser(intent, "Compartir documentación").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Intent.createChooser(
+                intent,
+                if (lang == AppLanguage.EN) "Share documentation" else "Compartir documentación"
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
 
     fun runAiAssistant(notes: String) {
+        val lang = _uiState.value.language
         if (notes.isBlank()) {
-            showMessage("Escribe brevemente qué ocurrió en el equipo")
+            showMessage(
+                if (lang == AppLanguage.EN) "Briefly describe what happened on the device"
+                else "Escribe brevemente qué ocurrió en el equipo"
+            )
             return
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isAiLoading = true) }
             val suggestion = AiDocumentationAssistant.analyzeSmart(
                 userNotes = notes,
+                lang = lang,
                 cloudAiEndpoint = _uiState.value.cloudAiEndpoint
             )
             updateDoc { current ->
                 current.copy(
                     faultTemplate = suggestion.matchedFault,
                     selectedComponents = suggestion.matchedComponents,
+                    cid = suggestion.cidState,
                     customReportTitle = suggestion.customReportTitle,
                     customFaultDetail = suggestion.customFaultDetail,
                     customDiagnosis = suggestion.customDiagnosis,
-                    customProcedureSteps = suggestion.customProcedureSteps,
-                    clientConfirmation = suggestion.customClientConfirmation
-                        ?: suggestion.matchedFault.defaultClientConfirmation
-                        ?: DocumentationInput.DEFAULT_CLIENT_CONFIRMATION
+                    customProcedureSteps = suggestion.customProcedureSteps
                 )
             }
-            if (suggestion.matchedFault.id == "cid_liquid_damage") {
+            if (suggestion.cidState.enabled) {
                 updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) }
             }
             _uiState.update {
                 it.copy(
                     isAiLoading = false,
                     lastAiSuggestion = suggestion,
-                    snackbarMessage = "IA aplicada: ${suggestion.matchedFault.title}"
+                    snackbarMessage = if (lang == AppLanguage.EN) {
+                        "AI applied: ${suggestion.matchedFault.localizedTitle(lang)}"
+                    } else {
+                        "IA aplicada: ${suggestion.matchedFault.localizedTitle(lang)}"
+                    }
                 )
             }
         }
@@ -318,6 +396,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun generateAndSavePdf() {
+        val lang = _uiState.value.language
         viewModelScope.launch {
             _uiState.update { it.copy(isGeneratingPdf = true) }
             try {
@@ -331,14 +410,18 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                     it.copy(
                         isGeneratingPdf = false,
                         lastGeneratedPdf = result,
-                        snackbarMessage = "PDF generado y guardado en Descargas/ServiDocPro/${result.fileName}"
+                        snackbarMessage = if (lang == AppLanguage.EN) {
+                            "PDF saved to Downloads/ServiDocPro/${result.fileName}"
+                        } else {
+                            "PDF generado y guardado en Descargas/ServiDocPro/${result.fileName}"
+                        }
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isGeneratingPdf = false,
-                        snackbarMessage = "Error al generar PDF: ${e.localizedMessage ?: "intenta de nuevo"}"
+                        snackbarMessage = "Error PDF: ${e.localizedMessage ?: "retry"}"
                     )
                 }
             }
@@ -366,7 +449,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update {
                     it.copy(
                         isGeneratingPdf = false,
-                        snackbarMessage = "Error al preparar PDF para compartir: ${e.localizedMessage ?: "intenta de nuevo"}"
+                        snackbarMessage = "Error PDF: ${e.localizedMessage ?: "retry"}"
                     )
                 }
             }
@@ -379,6 +462,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun sharePdfFile(pdf: GeneratedPdfResult) {
+        val lang = _uiState.value.language
         val app = getApplication<Application>()
         val uri = FileProvider.getUriForFile(
             app,
@@ -393,8 +477,10 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         app.startActivity(
-            Intent.createChooser(intent, "Compartir Boleta PDF")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            Intent.createChooser(
+                intent,
+                if (lang == AppLanguage.EN) "Share PDF Service Order" else "Compartir Boleta PDF"
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         )
     }
 
@@ -460,6 +546,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun downloadAndInstallUpdate(apkUrl: String) {
+        val lang = _uiState.value.language
         viewModelScope.launch {
             _uiState.update { it.copy(updateDownloadProgress = 0) }
             val result = AppUpdater.downloadAndInstallApk(
@@ -473,9 +560,10 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     updateDownloadProgress = null,
                     snackbarMessage = if (result.isSuccess) {
-                        "Descarga completa. Confirma la instalación en pantalla."
+                        if (lang == AppLanguage.EN) "Download complete. Confirm installation on screen."
+                        else "Descarga completa. Confirma la instalación en pantalla."
                     } else {
-                        "Error al descargar actualización: ${result.exceptionOrNull()?.localizedMessage}"
+                        "Error: ${result.exceptionOrNull()?.localizedMessage}"
                     }
                 )
             }

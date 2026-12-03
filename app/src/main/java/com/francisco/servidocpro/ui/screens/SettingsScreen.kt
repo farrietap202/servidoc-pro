@@ -2,7 +2,6 @@ package com.francisco.servidocpro.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.francisco.servidocpro.BuildConfig
+import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.ThemeMode
 import com.francisco.servidocpro.data.updater.UpdateCheckResult
 import com.francisco.servidocpro.ui.viewmodel.AppScreen
@@ -55,6 +55,7 @@ fun SettingsScreen(
     state: MainUiState,
     viewModel: ServiDocViewModel
 ) {
+    val isEn = state.language == AppLanguage.EN
     val snackbarHostState = remember { SnackbarHostState() }
     var techName by remember(state.docInput.technicianName) { mutableStateOf(state.docInput.technicianName) }
     var githubRepo by remember(state.githubRepo) { mutableStateOf(state.githubRepo) }
@@ -70,10 +71,13 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes", fontWeight = FontWeight.Bold) },
+                title = { Text(if (isEn) "Settings" else "Ajustes", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = { viewModel.navigateTo(AppScreen.HOME) }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Volver")
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = if (isEn) "Back" else "Volver"
+                        )
                     }
                 }
             )
@@ -88,8 +92,7 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // ==================== APARIENCIA ====================
-            SectionCard(title = "Apariencia (Modo Claro / Oscuro)") {
+            SectionCard(title = if (isEn) "Appearance (Light / Dark Mode)" else "Apariencia (Modo Claro / Oscuro)") {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     ThemeMode.entries.forEachIndexed { idx, mode ->
                         SegmentedButton(
@@ -99,9 +102,9 @@ fun SettingsScreen(
                         ) {
                             Text(
                                 text = when (mode) {
-                                    ThemeMode.SYSTEM -> "Sistema"
-                                    ThemeMode.LIGHT -> "Claro"
-                                    ThemeMode.DARK -> "Oscuro"
+                                    ThemeMode.SYSTEM -> if (isEn) "System" else "Sistema"
+                                    ThemeMode.LIGHT -> if (isEn) "Light" else "Claro"
+                                    ThemeMode.DARK -> if (isEn) "Dark" else "Oscuro"
                                 },
                                 fontWeight = FontWeight.Medium
                             )
@@ -110,12 +113,11 @@ fun SettingsScreen(
                 }
             }
 
-            // ==================== DATOS DEL TÉCNICO ====================
-            SectionCard(title = "Perfil del Técnico") {
+            SectionCard(title = if (isEn) "Technician Profile" else "Perfil del Técnico") {
                 OutlinedTextField(
                     value = techName,
                     onValueChange = { techName = it },
-                    label = { Text("Nombre completo del técnico") },
+                    label = { Text(if (isEn) "Technician full name" else "Nombre completo del técnico") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -123,18 +125,18 @@ fun SettingsScreen(
                 Button(
                     onClick = {
                         viewModel.updateTechnicianName(techName)
-                        viewModel.showMessage("Nombre del técnico guardado")
+                        viewModel.showMessage(if (isEn) "Technician name saved" else "Nombre del técnico guardado")
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Guardar Nombre")
+                    Text(if (isEn) "Save Name" else "Guardar Nombre")
                 }
             }
 
-            // ==================== ACTUALIZACIONES DE LA APP ====================
-            SectionCard(title = "Actualizaciones de la Aplicación") {
+            SectionCard(title = if (isEn) "App Updates" else "Actualizaciones de la Aplicación") {
                 Text(
-                    text = "Versión instalada: v${BuildConfig.VERSION_NAME} (Android 11+)",
+                    text = if (isEn) "Installed version: v${BuildConfig.VERSION_NAME} (Android 11+)"
+                    else "Versión instalada: v${BuildConfig.VERSION_NAME} (Android 11+)",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -145,7 +147,7 @@ fun SettingsScreen(
                         githubRepo = it
                         viewModel.updateGithubRepo(it)
                     },
-                    label = { Text("Repositorio GitHub (usuario/repo)") },
+                    label = { Text(if (isEn) "GitHub Repository (user/repo)" else "Repositorio GitHub (usuario/repo)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -162,17 +164,20 @@ fun SettingsScreen(
                             strokeWidth = 2.dp
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text("Buscando actualizaciones...")
+                        Text(if (isEn) "Checking for updates..." else "Buscando actualizaciones...")
                     } else {
                         Icon(Icons.Outlined.SystemUpdate, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Buscar y Actualizar a Última Versión")
+                        Text(if (isEn) "Check & Update to Latest Version" else "Buscar y Actualizar a Última Versión")
                     }
                 }
 
                 state.updateDownloadProgress?.let { progress ->
                     Spacer(Modifier.height(10.dp))
-                    Text("Descargando actualización: $progress%", style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        if (isEn) "Downloading update: $progress%" else "Descargando actualización: $progress%",
+                        style = MaterialTheme.typography.labelMedium
+                    )
                     Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
                         progress = { progress / 100f },
@@ -190,7 +195,8 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Ya tienes la última versión disponible (v${result.currentVersion}).",
+                                    text = if (isEn) "You already have the latest version (v${result.currentVersion})."
+                                    else "Ya tienes la última versión disponible (v${result.currentVersion}).",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(10.dp)
@@ -224,7 +230,8 @@ fun SettingsScreen(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = "Nueva versión disponible: ${result.release.versionTag}",
+                                        text = if (isEn) "New version available: ${result.release.versionTag}"
+                                        else "Nueva versión disponible: ${result.release.versionTag}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -239,7 +246,10 @@ fun SettingsScreen(
                                             onClick = { viewModel.downloadAndInstallUpdate(url) },
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            Text("Descargar e Instalar ${result.release.versionTag}")
+                                            Text(
+                                                if (isEn) "Download & Install ${result.release.versionTag}"
+                                                else "Descargar e Instalar ${result.release.versionTag}"
+                                            )
                                         }
                                     }
                                 }
@@ -249,10 +259,13 @@ fun SettingsScreen(
                 }
             }
 
-            // ==================== IA EN LA NUBE (OPCIONAL) ====================
-            SectionCard(title = "Asistente IA en la Nube (Opcional / Gratis)") {
+            SectionCard(title = if (isEn) "Cloud AI Assistant (Optional / Free)" else "Asistente IA en la Nube (Opcional / Gratis)") {
                 Text(
-                    text = "La app incluye IA local offline gratuita. Opcionalmente puedes conectar un Cloudflare Worker gratuito con Workers AI:",
+                    text = if (isEn) {
+                        "The app includes free offline local AI. Optionally connect a free Cloudflare Worker with Workers AI:"
+                    } else {
+                        "La app incluye IA local offline gratuita. Opcionalmente puedes conectar un Cloudflare Worker gratuito con Workers AI:"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -263,7 +276,7 @@ fun SettingsScreen(
                         aiEndpoint = it
                         viewModel.updateCloudAiEndpoint(it)
                     },
-                    label = { Text("URL del Worker IA (https://...)") },
+                    label = { Text(if (isEn) "AI Worker URL (https://...)" else "URL del Worker IA (https://...)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

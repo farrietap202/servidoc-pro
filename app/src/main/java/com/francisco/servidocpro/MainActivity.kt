@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.ui.screens.BoletaSignatureScreen
 import com.francisco.servidocpro.ui.screens.HomeScreen
 import com.francisco.servidocpro.ui.screens.SettingsScreen
@@ -47,21 +48,27 @@ class MainActivity : ComponentActivity() {
                 }
 
                 if (showExitDialog) {
+                    val isEn = state.language == AppLanguage.EN
                     AlertDialog(
                         onDismissRequest = { showExitDialog = false },
-                        title = { Text("¿Deseas salir?") },
-                        text = { Text("¿Estás seguro de que quieres salir de ServiDoc Pro?") },
+                        title = { Text(if (isEn) "Exit app?" else "¿Deseas salir?") },
+                        text = {
+                            Text(
+                                if (isEn) "Are you sure you want to exit ServiDoc Pro?"
+                                else "¿Estás seguro de que quieres salir de ServiDoc Pro?"
+                            )
+                        },
                         confirmButton = {
                             Button(onClick = {
                                 showExitDialog = false
                                 finish()
                             }) {
-                                Text("Salir")
+                                Text(if (isEn) "Exit" else "Salir")
                             }
                         },
                         dismissButton = {
                             TextButton(onClick = { showExitDialog = false }) {
-                                Text("Cancelar")
+                                Text(if (isEn) "Cancel" else "Cancelar")
                             }
                         }
                     )

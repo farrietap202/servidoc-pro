@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,12 +32,10 @@ import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.WaterDrop
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -78,6 +77,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.francisco.servidocpro.data.catalog.FaultCatalog
+import com.francisco.servidocpro.data.generator.DocumentationGenerator
+import com.francisco.servidocpro.data.model.AppLanguage
+import com.francisco.servidocpro.data.model.CidCause
 import com.francisco.servidocpro.data.model.FaultCategory
 import com.francisco.servidocpro.data.model.ServiceType
 import com.francisco.servidocpro.data.model.ThemeMode
@@ -94,6 +96,8 @@ fun HomeScreen(
     viewModel: ServiDocViewModel
 ) {
     val context = LocalContext.current
+    val lang = state.language
+    val isEn = lang == AppLanguage.EN
     val snackbarHostState = remember { SnackbarHostState() }
     val dateFormatter = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
 
@@ -115,11 +119,14 @@ fun HomeScreen(
         else FaultCatalog.faults.filter { it.category == selectedCategory }
     }
 
-    val filteredComponents = remember(componentSearch) {
+    val filteredComponents = remember(componentSearch, lang) {
         val q = componentSearch.trim().lowercase()
         if (q.isEmpty()) FaultCatalog.components
         else FaultCatalog.components.filter {
-            it.name.lowercase().contains(q) || it.shortName.lowercase().contains(q)
+            it.name.lowercase().contains(q) ||
+                it.nameEn.lowercase().contains(q) ||
+                it.shortName.lowercase().contains(q) ||
+                it.shortNameEn.lowercase().contains(q)
         }
     }
 
@@ -134,15 +141,25 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Documentación Técnica",
+                            text = if (isEn) "Technical Documentation" else "Documentación Técnica",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = { viewModel.resetToTodayAndClearCustom() }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Nuevo servicio")
+                    // Botón ES / EN justo a la par del modo claro/oscuro
+                    FilledTonalButton(
+                        onClick = { viewModel.toggleLanguage() },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                        modifier = Modifier.height(32.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) "EN / ES" else "ES / EN",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     IconButton(onClick = { viewModel.cycleThemeMode() }) {
                         Icon(
@@ -151,11 +168,14 @@ fun HomeScreen(
                             } else {
                                 Icons.Outlined.DarkMode
                             },
-                            contentDescription = "Cambiar tema"
+                            contentDescription = if (isEn) "Toggle theme" else "Cambiar tema"
                         )
                     }
                     IconButton(onClick = { viewModel.navigateTo(AppScreen.SETTINGS) }) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "Ajustes")
+                        Icon(
+                            Icons.Outlined.Settings,
+                            contentDescription = if (isEn) "Settings" else "Ajustes"
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -192,7 +212,7 @@ fun HomeScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Copiar Inspección",
+                    text = if (isEn) "Copy Inspection" else "Copiar Inspección",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -202,25 +222,26 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val cidActive = state.docInput.cid.enabled
                 FilledTonalButton(
-                    onClick = { viewModel.applyCidQuickAction() },
+                    onClick = { viewModel.toggleCidMode() },
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        containerColor = if (cidActive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.errorContainer,
+                        contentColor = if (cidActive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onErrorContainer
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.WaterDrop,
+                        imageVector = Icons.Outlined.WarningAmber,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "CID (Líquido)",
+                        text = if (cidActive) (if (isEn) "CID Active" else "CID Activo") else "CID",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -240,15 +261,85 @@ fun HomeScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "Limpiar",
+                        text = if (isEn) "Clear All" else "Limpiar",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
+            // ==================== TARJETA DE CONFIGURACIÓN CID (SI ESTÁ ACTIVO) ====================
+            AnimatedVisibility(visible = state.docInput.cid.enabled) {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
+                    ),
+                    border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) "CID — Customer Induced Damage (Warranty Void)" else "CID — Daño Inducido por el Cliente (Anula Garantía)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = if (isEn) {
+                                "Select the CID cause found during inspection. The customer's reported issue stays independent and editable below:"
+                            } else {
+                                "Selecciona la causa del CID encontrada en la inspección. El reporte de falla del cliente se mantiene aparte y puedes ajustarlo abajo:"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CidCause.entries.forEach { cause ->
+                                val selected = state.docInput.cid.cause == cause
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.setCidCause(cause) },
+                                    label = { Text(cause.label(lang)) },
+                                    leadingIcon = if (selected) {
+                                        { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                    } else null
+                                )
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = state.docInput.customReportTitle ?: state.docInput.faultTemplate.localizedReportTitle(lang),
+                            onValueChange = { viewModel.updateCustomReportTitle(it) },
+                            label = { Text(if (isEn) "Fault Report (reported by customer)" else "Reporte de falla (reportado por cliente)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = state.docInput.customFaultDetail ?: state.docInput.faultTemplate.localizedFaultDetail(lang),
+                            onValueChange = { viewModel.updateCustomFaultDetail(it) },
+                            label = { Text(if (isEn) "Fault Detail (reported symptom)" else "Detalle de la falla (síntoma reportado)") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = state.docInput.customDiagnosis ?: DocumentationGenerator.buildCidDiagnosis(state.docInput),
+                            onValueChange = { viewModel.updateCustomDiagnosis(it) },
+                            label = { Text(if (isEn) "Diagnosis (CID finding)" else "Diagnóstico (hallazgo CID)") },
+                            minLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
             // ==================== 1. DATOS DEL SERVICIO ====================
-            SectionCard(title = "1. Datos del Servicio") {
+            SectionCard(title = if (isEn) "1. Service Details" else "1. Datos del Servicio") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -256,7 +347,7 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Fecha del servicio",
+                            text = if (isEn) "Service date" else "Fecha del servicio",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -286,14 +377,14 @@ fun HomeScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Cambiar")
+                        Text(if (isEn) "Change" else "Cambiar")
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
                 Text(
-                    text = "Tipo de reparación",
+                    text = if (isEn) "Repair type" else "Tipo de reparación",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -325,7 +416,10 @@ fun HomeScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text("Asistente IA: Describir falla y autocompletar")
+                    Text(
+                        if (isEn) "AI Assistant: Describe issue & autofill"
+                        else "Asistente IA: Describir falla y autocompletar"
+                    )
                 }
 
                 state.lastAiSuggestion?.let { suggestion ->
@@ -352,8 +446,10 @@ fun HomeScreen(
                 }
             }
 
-            // ==================== 2. FALLA ESTÁNDAR (DETERMINÍSTICA) ====================
-            SectionCard(title = "2. Falla Reportada (Plantilla Fija)") {
+            // ==================== 2. FALLA ESTÁNDAR ====================
+            SectionCard(
+                title = if (isEn) "2. Reported Fault (Standard Template)" else "2. Falla Reportada (Plantilla Fija)"
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -363,7 +459,7 @@ fun HomeScreen(
                     FilterChip(
                         selected = selectedCategory == null,
                         onClick = { selectedCategory = null },
-                        label = { Text("Todas") }
+                        label = { Text(if (isEn) "All" else "Todas") }
                     )
                     FaultCategory.entries.forEach { category ->
                         FilterChip(
@@ -371,7 +467,7 @@ fun HomeScreen(
                             onClick = {
                                 selectedCategory = if (selectedCategory == category) null else category
                             },
-                            label = { Text(category.displayName) }
+                            label = { Text(category.displayName(lang)) }
                         )
                     }
                 }
@@ -383,10 +479,10 @@ fun HomeScreen(
                     onExpandedChange = { faultDropdownExpanded = !faultDropdownExpanded }
                 ) {
                     OutlinedTextField(
-                        value = state.docInput.faultTemplate.title,
+                        value = state.docInput.faultTemplate.localizedTitle(lang),
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Seleccionar falla estándar") },
+                        label = { Text(if (isEn) "Select standard fault" else "Seleccionar falla estándar") },
                         trailingIcon = {
                             ExposedDropdownMenuDefaults.TrailingIcon(expanded = faultDropdownExpanded)
                         },
@@ -402,9 +498,9 @@ fun HomeScreen(
                             DropdownMenuItem(
                                 text = {
                                     Column {
-                                        Text(fault.title, fontWeight = FontWeight.Medium)
+                                        Text(fault.localizedTitle(lang), fontWeight = FontWeight.Medium)
                                         Text(
-                                            text = fault.category.displayName,
+                                            text = fault.category.displayName(lang),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -420,34 +516,45 @@ fun HomeScreen(
                 }
             }
 
-            // ==================== 3. COMPONENTES UTILIZADOS (MULTI-SELECCIÓN) ====================
-            SectionCard(
-                title = "3. Componentes Reemplazados (${state.docInput.selectedComponents.size})"
-            ) {
-                OutlinedTextField(
-                    value = componentSearch,
-                    onValueChange = { componentSearch = it },
-                    placeholder = { Text("Buscar componente (ej. placa, teclado, pantalla)...") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+            // ==================== 3. COMPONENTES UTILIZADOS ====================
+            if (!state.docInput.cid.enabled) {
+                SectionCard(
+                    title = if (isEn) {
+                        "3. Replaced Components (${state.docInput.selectedComponents.size})"
+                    } else {
+                        "3. Componentes Reemplazados (${state.docInput.selectedComponents.size})"
+                    }
                 ) {
-                    filteredComponents.forEach { comp ->
-                        val isSelected = state.docInput.selectedComponents.any { it.id == comp.id }
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = { viewModel.toggleComponent(comp) },
-                            label = { Text(comp.shortName) },
-                            leadingIcon = if (isSelected) {
-                                { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else null
-                        )
+                    OutlinedTextField(
+                        value = componentSearch,
+                        onValueChange = { componentSearch = it },
+                        placeholder = {
+                            Text(
+                                if (isEn) "Search component (e.g. board, keyboard, display)..."
+                                else "Buscar componente (ej. placa, teclado, pantalla)..."
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        filteredComponents.forEach { comp ->
+                            val isSelected = state.docInput.selectedComponents.any { it.id == comp.id }
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { viewModel.toggleComponent(comp) },
+                                label = { Text(comp.localizedShortName(lang)) },
+                                leadingIcon = if (isSelected) {
+                                    { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null
+                            )
+                        }
                     }
                 }
             }
@@ -467,12 +574,16 @@ fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "4. Escalada CEA (Opcional)",
+                                text = if (isEn) "4. CEA Escalation (Optional)" else "4. Escalada CEA (Opcional)",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = if (state.docInput.cea.applicable) "Aplicable" else "No aplicable",
+                                text = if (state.docInput.cea.applicable) {
+                                    if (isEn) "Applicable" else "Aplicable"
+                                } else {
+                                    if (isEn) "Not applicable" else "No aplicable"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -487,7 +598,7 @@ fun HomeScreen(
                         IconButton(onClick = { showCeaSection = !showCeaSection }) {
                             Icon(
                                 if (showCeaSection) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                contentDescription = "Expandir CEA"
+                                contentDescription = "Toggle CEA"
                             )
                         }
                     }
@@ -498,27 +609,27 @@ fun HomeScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             OutlinedTextField(
-                                value = state.docInput.cea.detail.takeIf { it != "No aplicable" } ?: "",
+                                value = state.docInput.cea.detail,
                                 onValueChange = { viewModel.updateCea(state.docInput.cea.copy(detail = it)) },
-                                label = { Text("Detalle de escalada CEA") },
+                                label = { Text(if (isEn) "CEA Escalation details" else "Detalle de escalada CEA") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
-                                value = state.docInput.cea.actionPlan.takeIf { it != "No aplicable" } ?: "",
+                                value = state.docInput.cea.actionPlan,
                                 onValueChange = { viewModel.updateCea(state.docInput.cea.copy(actionPlan = it)) },
-                                label = { Text("Plan de acción") },
+                                label = { Text(if (isEn) "Action plan" else "Plan de acción") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
-                                value = state.docInput.cea.resolution.takeIf { it != "No aplicable" } ?: "",
+                                value = state.docInput.cea.resolution,
                                 onValueChange = { viewModel.updateCea(state.docInput.cea.copy(resolution = it)) },
-                                label = { Text("Resolución por parte del CEA") },
+                                label = { Text(if (isEn) "CEA resolution" else "Resolución por parte del CEA") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             OutlinedTextField(
-                                value = state.docInput.cea.agentName.takeIf { it != "No aplicable" } ?: "",
+                                value = state.docInput.cea.agentName,
                                 onValueChange = { viewModel.updateCea(state.docInput.cea.copy(agentName = it)) },
-                                label = { Text("Nombre y apellido del agente CEA") },
+                                label = { Text(if (isEn) "CEA agent full name" else "Nombre y apellido del agente CEA") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -527,7 +638,9 @@ fun HomeScreen(
             }
 
             // ==================== 5. VISTA PREVIA Y COPIAR INMEDIATO ====================
-            SectionCard(title = "5. Documentación Lista para Copiar") {
+            SectionCard(
+                title = if (isEn) "5. Documentation Ready to Copy" else "5. Documentación Lista para Copiar"
+            ) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     shape = RoundedCornerShape(12.dp),
@@ -555,7 +668,7 @@ fun HomeScreen(
                     Icon(Icons.Outlined.ContentCopy, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Copiar Documentación",
+                        text = if (isEn) "Copy Documentation" else "Copiar Documentación",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -573,7 +686,7 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Compartir")
+                        Text(if (isEn) "Share" else "Compartir")
                     }
 
                     FilledTonalButton(
@@ -586,7 +699,7 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Outlined.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Firma y PDF (Opcional)")
+                        Text(if (isEn) "Sign & PDF (Optional)" else "Firma y PDF (Opcional)")
                     }
                 }
             }
@@ -597,6 +710,7 @@ fun HomeScreen(
 
     if (showAiDialog) {
         AiAssistantDialog(
+            language = lang,
             isLoading = state.isAiLoading,
             onDismiss = { showAiDialog = false },
             onAnalyze = { notes ->

@@ -1,6 +1,9 @@
 package com.francisco.servidocpro.data.generator
 
 import com.francisco.servidocpro.data.catalog.FaultCatalog
+import com.francisco.servidocpro.data.model.AppLanguage
+import com.francisco.servidocpro.data.model.CidCause
+import com.francisco.servidocpro.data.model.CidState
 import com.francisco.servidocpro.data.model.FaultTemplate
 import com.francisco.servidocpro.data.model.LaptopComponent
 import kotlinx.coroutines.Dispatchers
@@ -15,25 +18,15 @@ import java.text.Normalizer
 data class AiSuggestion(
     val matchedFault: FaultTemplate,
     val matchedComponents: List<LaptopComponent>,
+    val cidState: CidState = CidState(),
     val customReportTitle: String? = null,
     val customFaultDetail: String? = null,
     val customDiagnosis: String? = null,
     val customProcedureSteps: List<String>? = null,
-    val customClientConfirmation: String? = null,
     val sourceLabel: String = "IA Local Inteligente (Offline)",
     val explanation: String = ""
 )
 
-/**
- * Asistente de IA híbrido 100% gratuito:
- * 1) Motor local inteligente (offline, instantáneo):
- *    - Prioriza detección de CID (daño ocasionado por derrame de líquido / anulación de garantía).
- *    - Detecta fallas estándar y todos los componentes mencionados.
- *    - Para trabajos extensos o personalizados (múltiples tareas como limpieza, pasta térmica,
- *      BIOS, drivers, tatuado, respaldos, pruebas específicas), construye automáticamente pasos
- *      técnicos completos manteniendo siempre la estructura exacta de la plantilla lista para copiar.
- * 2) Modo IA en la nube (opcional): si se configura un endpoint gratuito (ej. Cloudflare Workers AI).
- */
 object AiDocumentationAssistant {
 
     private fun normalize(text: String): String {
@@ -41,86 +34,130 @@ object AiDocumentationAssistant {
         return decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
     }
 
-    private fun isCidDescription(clean: String): Boolean {
-        val cidSignals = listOf(
-            "cid", "derrame", "liquido", "agua", "cafe", "mojado", "humedad",
-            "sulfatacion", "corrosion", "anula garantia", "dano ocasionado",
-            "dano inducido", "no se cambia", "no cubre garantia"
-        )
-        return cidSignals.any { clean.contains(it) }
+    private fun detectCidCause(clean: String): CidCause? {
+        return when {
+            listOf("bicho", "bichos", "insecto", "cucaracha", "hormiga", "plaga", "biolog", "insect", "pest", "cockroach", "ant").any { clean.contains(it) } ->
+                CidCause.BIOLOGICAL_CONTAMINATION
+
+            listOf("derrame", "liquido", "agua", "cafe", "mojado", "humedad", "sulfatacion", "corrosion", "liquid", "spill", "water", "coffee", "wet").any { clean.contains(it) } ->
+                CidCause.LIQUID_SPILL
+
+            listOf("golpe", "caida", "se cayo", "fractura", "quebro", "impacto", "dropped", "drop", "impact", "cracked", "broken by user").any { clean.contains(it) } &&
+                (clean.contains("cid") || clean.contains("garantia") || clean.contains("dano ocasionado") || clean.contains("warranty") || clean.contains("caida") || clean.contains("golpe")) ->
+                CidCause.IMPACT_PHYSICAL
+
+            listOf("manipulacion", "abierto por tercero", "no autorizado", "tamper", "unauthorized").any { clean.contains(it) } ->
+                CidCause.TAMPERING_UNAUTHORIZED
+
+            listOf("sobrecarga", "quemado", "quemadura", "corto externo", "surge", "burn").any { clean.contains(it) } &&
+                (clean.contains("cid") || clean.contains("garantia") || clean.contains("warranty") || clean.contains("quemad")) ->
+                CidCause.ELECTRICAL_OVERLOAD
+
+            listOf("cid", "anula garantia", "dano ocasionado", "dano inducido", "customer induced", "void warranty").any { clean.contains(it) } ->
+                CidCause.LIQUID_SPILL
+
+            else -> null
+        }
     }
 
-    private fun extractExtraTechnicalSteps(clean: String): List<String> {
+    private fun extractExtraTechnicalSteps(clean: String, lang: AppLanguage): List<String> {
+        val isEn = lang == AppLanguage.EN
         val extras = mutableListOf<String>()
-        if (clean.contains("limpieza") || clean.contains("limpio") || clean.contains("polvo")) {
-            extras.add("Se realizó limpieza interna preventiva y remoción de polvo del equipo")
+        if (clean.contains("limpieza") || clean.contains("limpio") || clean.contains("polvo") || clean.contains("clean")) {
+            extras.add(
+                if (isEn) "Performed preventive internal cleaning and dust removal"
+                else "Se realizó limpieza interna preventiva y remoción de polvo del equipo"
+            )
         }
-        if (clean.contains("pasta termica") || clean.contains("pasta")) {
-            extras.add("Se aplicó nueva pasta térmica de alta conductividad en el procesador")
+        if (clean.contains("pasta termica") || clean.contains("pasta") || clean.contains("thermal paste")) {
+            extras.add(
+                if (isEn) "Applied fresh high-conductivity thermal paste on the processor"
+                else "Se aplicó nueva pasta térmica de alta conductividad en el procesador"
+            )
         }
         if (clean.contains("bios") || clean.contains("firmware")) {
-            extras.add("Se actualizó el firmware BIOS a la última versión oficial del fabricante")
+            extras.add(
+                if (isEn) "Updated BIOS firmware to the latest official manufacturer version"
+                else "Se actualizó el firmware BIOS a la última versión oficial del fabricante"
+            )
         }
         if (clean.contains("driver") || clean.contains("controlador")) {
-            extras.add("Se instalaron y actualizaron los controladores oficiales del sistema")
+            extras.add(
+                if (isEn) "Installed and updated official system drivers"
+                else "Se instalaron y actualizaron los controladores oficiales del sistema"
+            )
         }
-        if (clean.contains("tatuado") || clean.contains("dmi") || clean.contains("serial")) {
-            extras.add("Se realizó la configuración de información DMI / tatuado del equipo")
+        if (clean.contains("tatuado") || clean.contains("dmi") || clean.contains("tattoo")) {
+            extras.add(
+                if (isEn) "Configured DMI / system tattoo information"
+                else "Se realizó la configuración de información DMI / tatuado del equipo"
+            )
         }
-        if (clean.contains("windows") || clean.contains("sistema operativo") || clean.contains("formateo")) {
-            extras.add("Se realizó la restauración y configuración del sistema operativo")
+        if (clean.contains("windows") || clean.contains("sistema operativo") || clean.contains("formateo") || clean.contains("reinstall")) {
+            extras.add(
+                if (isEn) "Restored and configured the operating system"
+                else "Se realizó la restauración y configuración del sistema operativo"
+            )
         }
         if (clean.contains("respaldo") || clean.contains("backup")) {
-            extras.add("Se efectuó respaldo preventivo de la información del usuario")
+            extras.add(
+                if (isEn) "Performed preventive backup of user data"
+                else "Se efectuó respaldo preventivo de la información del usuario"
+            )
         }
-        if (clean.contains("bitlocker") || clean.contains("clave")) {
-            extras.add("Se validó el desbloqueo y estado de cifrado BitLocker con el cliente")
+        if (clean.contains("bitlocker")) {
+            extras.add(
+                if (isEn) "Verified BitLocker encryption unlock status with the customer"
+                else "Se validó el desbloqueo y estado de cifrado BitLocker con el cliente"
+            )
         }
-        if (clean.contains("estres") || clean.contains("temperatura") || clean.contains("termica")) {
-            extras.add("Se ejecutaron pruebas de estabilidad y monitoreo térmico bajo carga")
+        if (clean.contains("estres") || clean.contains("temperatura") || clean.contains("stress")) {
+            extras.add(
+                if (isEn) "Executed stability and thermal monitoring stress tests under load"
+                else "Se ejecutaron pruebas de estabilidad y monitoreo térmico bajo carga"
+            )
         }
         return extras
     }
 
-    fun analyzeLocally(userNotes: String): AiSuggestion {
+    fun analyzeLocally(userNotes: String, lang: AppLanguage = AppLanguage.ES): AiSuggestion {
+        val isEn = lang == AppLanguage.EN
         val rawTrimmed = userNotes.trim()
         val clean = normalize(rawTrimmed)
 
-        // 1. Prioridad máxima: CID (Daño ocasionado por derrame de líquido)
-        if (isCidDescription(clean)) {
-            val cidFault = FaultCatalog.findFaultById("cid_liquid_damage")
-            val customDetail = if (rawTrimmed.length > 55) {
-                "Se evidencia daño ocasionado por derrame de líquido (CID): ${rawTrimmed.replaceFirstChar { it.uppercase() }}"
-            } else null
-            return AiSuggestion(
-                matchedFault = cidFault,
-                matchedComponents = emptyList(),
-                customFaultDetail = customDetail,
-                customClientConfirmation = cidFault.defaultClientConfirmation,
-                sourceLabel = "IA Local Inteligente (CID Detectado)",
-                explanation = "Se detectó CID por derrame de líquido. Se aplicó la plantilla estándar de anulación de garantía sin cambio de partes."
-            )
-        }
-
-        // 2. Puntuar fallas del catálogo por coincidencia de palabras clave
-        val scoredFaults = FaultCatalog.faults
-            .filter { it.id != "cid_liquid_damage" }
-            .map { fault ->
-                var score = 0
-                fault.keywords.forEach { kw ->
-                    val normKw = normalize(kw)
-                    if (clean.contains(normKw)) {
-                        score += if (normKw.contains(" ")) 4 else 2
-                    }
+        // 1. Identificar la falla reportada por el cliente (aplica incluso si hay CID)
+        val scoredFaults = FaultCatalog.faults.map { fault ->
+            var score = 0
+            fault.keywords.forEach { kw ->
+                val normKw = normalize(kw)
+                if (clean.contains(normKw)) {
+                    score += if (normKw.contains(" ")) 4 else 2
                 }
-                if (clean.contains(normalize(fault.title))) score += 5
-                fault to score
-            }.sortedByDescending { it.second }
+            }
+            if (clean.contains(normalize(fault.title)) || clean.contains(normalize(fault.titleEn))) score += 5
+            fault to score
+        }.sortedByDescending { it.second }
 
         val topMatch = scoredFaults.firstOrNull { it.second > 0 }
         val bestFault = topMatch?.first ?: FaultCatalog.findFaultById("no_power")
 
-        // 3. Detectar todos los componentes mencionados en la descripción
+        // 2. Verificar si es un caso CID (manteniendo la falla reportada del cliente intacta)
+        val cidCause = detectCidCause(clean)
+        if (cidCause != null) {
+            return AiSuggestion(
+                matchedFault = bestFault,
+                matchedComponents = emptyList(),
+                cidState = CidState(enabled = true, cause = cidCause),
+                sourceLabel = if (isEn) "Smart Local AI (CID Detected)" else "IA Local Inteligente (CID Detectado)",
+                explanation = if (isEn) {
+                    "CID detected (${cidCause.labelEn}) while keeping the customer's reported issue (\"${bestFault.titleEn}\"). No parts replaced; warranty voided."
+                } else {
+                    "Se detectó CID (${cidCause.labelEs}) manteniendo la falla reportada por el cliente (\"${bestFault.title}\"). Sin cambio de partes y con anulación de garantía."
+                }
+            )
+        }
+
+        // 3. Detectar todos los componentes mencionados
         val detectedComponents = FaultCatalog.components.filter { comp ->
             comp.keywords.any { kw -> clean.contains(normalize(kw)) }
         }
@@ -133,74 +170,55 @@ object AiDocumentationAssistant {
             emptyList()
         }
 
-        // 4. Detectar acciones adicionales o trabajo extenso para redactar pasos abiertos manteniendo la plantilla
-        val extraSteps = extractExtraTechnicalSteps(clean)
+        // 4. Detectar trabajo extenso / abierto
+        val extraSteps = extractExtraTechnicalSteps(clean, lang)
         val isExtendedWork = extraSteps.isNotEmpty() || rawTrimmed.length >= 65 || topMatch == null
 
         if (!isExtendedWork) {
-            val explanation = buildString {
-                append("Detecté la falla estándar \"${bestFault.title}\"")
-                if (finalComponents.isNotEmpty()) {
-                    append(" y ${finalComponents.size} componente(s): ")
-                    append(finalComponents.joinToString(", ") { it.shortName })
-                    append(".")
-                } else {
-                    append(" sin reemplazo de piezas físicas.")
-                }
-                append(" Se aplicó la plantilla fija estándar.")
+            val explanation = if (isEn) {
+                "Detected standard issue \"${bestFault.titleEn}\" with ${finalComponents.size} component(s). Standard template applied."
+            } else {
+                "Detecté la falla estándar \"${bestFault.title}\" con ${finalComponents.size} componente(s). Se aplicó la plantilla fija estándar."
             }
             return AiSuggestion(
                 matchedFault = bestFault,
                 matchedComponents = finalComponents,
-                sourceLabel = "IA Local Inteligente (Plantilla Fija)",
+                sourceLabel = if (isEn) "Smart Local AI (Standard Template)" else "IA Local Inteligente (Plantilla Fija)",
                 explanation = explanation
             )
         }
 
-        // Modo abierto para trabajos extensos o casos personalizados manteniendo 100% la estructura de la plantilla
         val steps = mutableListOf<String>()
         if (finalComponents.size == 1) {
             val c = finalComponents.first()
-            steps.add("Se desmontó ${c.removedPhrase()}")
-            steps.add("Se instaló ${c.installedPhrase()}")
+            steps.add(if (isEn) "Removed ${c.removedPhrase(lang)}" else "Se desmontó ${c.removedPhrase(lang)}")
+            steps.add(if (isEn) "Installed ${c.installedPhrase(lang)}" else "Se instaló ${c.installedPhrase(lang)}")
         } else if (finalComponents.size > 1) {
-            val names = finalComponents.map { it.name.lowercase() }
-            val joined = if (names.size == 2) {
-                "${names[0]} y ${names[1]}"
-            } else {
-                names.dropLast(1).joinToString(", ") + " y " + names.last()
-            }
-            steps.add("Se desmontaron los componentes defectuosos ($joined)")
-            steps.add("Se instalaron los nuevos componentes ($joined)")
+            val names = finalComponents.map { it.localizedName(lang).lowercase() }
+            val conj = if (isEn) " and " else " y "
+            val joined = if (names.size == 2) "${names[0]}$conj${names[1]}"
+            else names.dropLast(1).joinToString(", ") + conj + names.last()
+            steps.add(if (isEn) "Removed the faulty components ($joined)" else "Se desmontaron los componentes defectuosos ($joined)")
+            steps.add(if (isEn) "Installed the new components ($joined)" else "Se instalaron los nuevos componentes ($joined)")
         } else {
-            steps.add("Se realizó diagnóstico técnico integral e inspección del equipo")
+            steps.add(if (isEn) "Performed comprehensive technical inspection and diagnostics" else "Se realizó diagnóstico técnico integral e inspección del equipo")
         }
 
         steps.addAll(extraSteps)
-        steps.add("Se llevaron a cabo pruebas completas de funcionamiento")
-        steps.add(bestFault.verificationStep)
+        steps.add(if (isEn) "Conducted comprehensive functional testing" else "Se llevaron a cabo pruebas completas de funcionamiento")
+        steps.add(bestFault.localizedVerificationStep(lang))
 
         val formattedNote = rawTrimmed.replaceFirstChar { it.uppercase() }.trimEnd('.')
-        val customDetail = if (topMatch == null || rawTrimmed.length >= 65) {
-            formattedNote
-        } else {
-            null
-        }
+        val customDetail = if (topMatch == null || rawTrimmed.length >= 65) formattedNote else null
         val customDiagnosis = if (topMatch == null) {
-            "Tras la inspección técnica se confirma la condición reportada ($formattedNote) y se define la intervención correctiva correspondiente"
-        } else {
-            null
-        }
+            if (isEn) "Technical inspection confirms the reported condition ($formattedNote) and defines the corrective intervention"
+            else "Tras la inspección técnica se confirma la condición reportada ($formattedNote) y se define la intervención correctiva correspondiente"
+        } else null
 
-        val explanation = buildString {
-            append("Modo abierto aplicado: detecté \"${bestFault.title}\"")
-            if (finalComponents.isNotEmpty()) {
-                append(", ${finalComponents.size} componente(s)")
-            }
-            if (extraSteps.isNotEmpty()) {
-                append(" y ${extraSteps.size} tarea(s) adicional(es)")
-            }
-            append(", manteniendo el formato exacto de tu plantilla.")
+        val explanation = if (isEn) {
+            "Open mode applied: detected \"${bestFault.titleEn}\", ${finalComponents.size} component(s) and ${extraSteps.size} extra task(s), keeping exact template formatting."
+        } else {
+            "Modo abierto aplicado: detecté \"${bestFault.title}\", ${finalComponents.size} componente(s) y ${extraSteps.size} tarea(s) adicional(es), manteniendo el formato exacto."
         }
 
         return AiSuggestion(
@@ -209,21 +227,17 @@ object AiDocumentationAssistant {
             customFaultDetail = customDetail,
             customDiagnosis = customDiagnosis,
             customProcedureSteps = steps.distinct(),
-            sourceLabel = "IA Local Inteligente (Trabajo Extenso / Abierto)",
+            sourceLabel = if (isEn) "Smart Local AI (Extended Work)" else "IA Local Inteligente (Trabajo Extenso)",
             explanation = explanation
         )
     }
 
-    /**
-     * Si se configura un endpoint gratuito de IA (Cloudflare Worker / compatible),
-     * intenta enriquecer la redacción para casos especiales; si no hay red o endpoint,
-     * usa instantáneamente el motor local inteligente.
-     */
     suspend fun analyzeSmart(
         userNotes: String,
+        lang: AppLanguage = AppLanguage.ES,
         cloudAiEndpoint: String = ""
     ): AiSuggestion = withContext(Dispatchers.IO) {
-        val localResult = analyzeLocally(userNotes)
+        val localResult = analyzeLocally(userNotes, lang)
         val endpoint = cloudAiEndpoint.trim()
         if (endpoint.isEmpty() || !endpoint.startsWith("https://")) {
             return@withContext localResult
@@ -240,8 +254,9 @@ object AiDocumentationAssistant {
 
             val payload = JSONObject().apply {
                 put("notes", userNotes)
-                put("detectedFault", localResult.matchedFault.title)
-                put("detectedComponents", JSONArray(localResult.matchedComponents.map { it.name }))
+                put("language", lang.code)
+                put("detectedFault", localResult.matchedFault.localizedTitle(lang))
+                put("detectedComponents", JSONArray(localResult.matchedComponents.map { it.localizedName(lang) }))
             }
 
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
@@ -266,12 +281,12 @@ object AiDocumentationAssistant {
                     customFaultDetail = detail,
                     customDiagnosis = diag,
                     customProcedureSteps = steps,
-                    sourceLabel = "IA en la Nube (Cloudflare Workers AI)",
-                    explanation = "Redacción técnica optimizada con IA en la nube manteniendo el formato estándar."
+                    sourceLabel = "Cloud AI (Cloudflare Workers AI)",
+                    explanation = if (lang == AppLanguage.EN) "Technical documentation optimized via Cloud AI." else "Redacción técnica optimizada con IA en la nube."
                 )
             }
         } catch (_: Exception) {
-            // Fallback transparente al motor local
+            // Fallback local transparente
         }
 
         localResult

@@ -16,6 +16,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.francisco.servidocpro.R
 import com.francisco.servidocpro.data.generator.DocumentationGenerator
+import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.BoletaData
 import com.francisco.servidocpro.data.model.BoletaPartRow
 import com.francisco.servidocpro.data.model.DocumentationInput
@@ -34,9 +35,8 @@ data class GeneratedPdfResult(
 )
 
 /**
- * Genera un PDF vectorial en tamaño Carta (612 x 792 pt) réplica fiel de la
- * Boleta "ORDEN DE SERVICIO – NETSER", con logo HP o Lenovo en la esquina superior derecha
- * y la firma táctil del cliente incrustada en la sección CLIENTE.
+ * Genera el PDF vectorial bilingüe (ES/EN) réplica fiel de la Boleta NETSER
+ * con logos oficiales reales (NETSER + HP/Lenovo) y firma táctil del cliente.
  */
 object BoletaPdfGenerator {
 
@@ -44,7 +44,6 @@ object BoletaPdfGenerator {
     private const val PAGE_HEIGHT = 792
     private const val MARGIN_L = 32f
     private const val MARGIN_R = 580f
-    private const val CONTENT_W = MARGIN_R - MARGIN_L
 
     private val dateFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val fileDateFormatter = DateTimeFormatter.ofPattern("yyyyMMdd")
@@ -62,10 +61,11 @@ object BoletaPdfGenerator {
 
         pdfDocument.finishPage(page)
 
-        val safeCase = boleta.caseId.ifBlank { boleta.workOrder.ifBlank { "Servicio" } }
+        val safeCase = boleta.caseId.ifBlank { boleta.workOrder.ifBlank { "Service" } }
             .replace(Regex("[^a-zA-Z0-9_-]"), "")
         val dateStamp = docInput.date.format(fileDateFormatter)
-        val fileName = "Boleta_${boleta.brand.displayName}_${safeCase}_$dateStamp.pdf"
+        val prefix = if (docInput.language == AppLanguage.EN) "ServiceOrder" else "Boleta"
+        val fileName = "${prefix}_${boleta.brand.displayName}_${safeCase}_$dateStamp.pdf"
 
         val pdfDir = File(context.cacheDir, "pdfs").apply { mkdirs() }
         val cacheFile = File(pdfDir, fileName)
@@ -74,7 +74,6 @@ object BoletaPdfGenerator {
         }
         pdfDocument.close()
 
-        // Guardar copia en la carpeta Descargas del dispositivo (Android 11+ MediaStore)
         val downloadsUri = saveToDownloads(context, cacheFile, fileName)
 
         return GeneratedPdfResult(
@@ -105,6 +104,8 @@ object BoletaPdfGenerator {
     }
 
     private fun drawBoletaPage(context: Context, canvas: Canvas, doc: DocumentationInput, b: BoletaData) {
+        val lang = doc.language
+        val isEn = lang == AppLanguage.EN
         canvas.drawColor(Color.WHITE)
 
         val pText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -147,18 +148,18 @@ object BoletaPdfGenerator {
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText(b.brand.boletaTitle, PAGE_WIDTH / 2f, 66f, pTitle)
+        canvas.drawText(b.brand.boletaTitle(lang), PAGE_WIDTH / 2f, 66f, pTitle)
 
         // ==================== DATOS DE ORDEN ====================
         var y = 92f
         val formattedDate = doc.date.format(dateFormatter)
-        canvas.drawText("Fecha: ", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Date: " else "Fecha: ", MARGIN_L, y, pBold)
         canvas.drawText(formattedDate, MARGIN_L + 33f, y, pHand)
 
-        canvas.drawText("Técnico Asignado: ", 180f, y, pBold)
+        canvas.drawText(if (isEn) "Assigned Tech: " else "Técnico Asignado: ", 180f, y, pBold)
         canvas.drawText(doc.technicianName.take(30), 263f, y, pHand)
 
-        canvas.drawText("N° de visita: ", 486f, y, pBold)
+        canvas.drawText(if (isEn) "Visit #: " else "N° de visita: ", 486f, y, pBold)
         canvas.drawText(b.visitNumber.ifBlank { "1" }, 543f, y, pHand)
 
         y += 17f
@@ -171,40 +172,43 @@ object BoletaPdfGenerator {
         val onsiteMark = if (!b.isCsr && doc.serviceType == ServiceType.ONSITE) "X" else " "
         val benchMark = if (!b.isCsr && doc.serviceType == ServiceType.BENCH) "X" else " "
         val csrMark = if (b.isCsr) "X" else " "
+        val svcPrefix = if (isEn) "Service Type:" else "Tipo de Servicio:"
         canvas.drawText(
-            "Tipo de Servicio:  ONSITE ( $onsiteMark )  BENCH ( $benchMark )  CSR ( $csrMark )",
+            "$svcPrefix  ONSITE ( $onsiteMark )  BENCH ( $benchMark )  CSR ( $csrMark )",
             330f,
             y,
             pBold
         )
 
         y += 17f
-        canvas.drawText("Nombre de la Empresa / Persona de Contacto: ", MARGIN_L, y, pBold)
+        val companyLabel = if (isEn) "Company Name / Contact Person: " else "Nombre de la Empresa / Persona de Contacto: "
+        canvas.drawText(companyLabel, MARGIN_L, y, pBold)
         canvas.drawText(b.companyAndContact.take(55), MARGIN_L + 205f, y, pHand)
 
         // ==================== SECCIÓN 1: INFORMACIÓN DEL EQUIPO | REVISIÓN FÍSICA ====================
         y += 10f
         canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pHeaderBar)
         val pBarTitle = Paint(pBold).apply { textAlign = Paint.Align.CENTER; textSize = 8.4f }
-        canvas.drawText("INFORMACION DEL EQUIPO", MARGIN_L + 145f, y + 10.5f, pBarTitle)
-        canvas.drawText("REVISIÓN FÍSICA", MARGIN_L + 425f, y + 10.5f, pBarTitle)
+        canvas.drawText(if (isEn) "EQUIPMENT INFORMATION" else "INFORMACION DEL EQUIPO", MARGIN_L + 145f, y + 10.5f, pBarTitle)
+        canvas.drawText(if (isEn) "PHYSICAL INSPECTION" else "REVISIÓN FÍSICA", MARGIN_L + 425f, y + 10.5f, pBarTitle)
 
         y += 26f
         val leftStartY = y
-        val faultReportText = doc.customReportTitle?.takeIf { it.isNotBlank() } ?: doc.faultTemplate.reportTitle
+        val faultReportText = doc.customReportTitle?.takeIf { it.isNotBlank() }
+            ?: doc.faultTemplate.localizedReportTitle(lang)
 
         canvas.drawText("Serial: ", MARGIN_L, y, pBold)
         canvas.drawText(b.serialNumber.take(24), MARGIN_L + 33f, y, pHand)
 
-        canvas.drawText("Falla Reportada: ", 160f, y, pBold)
+        canvas.drawText(if (isEn) "Reported Fault: " else "Falla Reportada: ", 160f, y, pBold)
         drawWrappedText(canvas, faultReportText, 234f, y, 128f, 11f, pHand, maxLines = 3)
 
         y += 17f
-        canvas.drawText("Producto: ", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Product: " else "Producto: ", MARGIN_L, y, pBold)
         canvas.drawText(b.productNumber.take(22), MARGIN_L + 46f, y, pHand)
 
         y += 15f
-        canvas.drawText("Modelo: ", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Model: " else "Modelo: ", MARGIN_L, y, pBold)
         drawWrappedText(canvas, b.modelName, MARGIN_L + 38f, y, 185f, 11f, pHand, maxLines = 3)
 
         // Columna derecha: Revisión Física
@@ -212,12 +216,12 @@ object BoletaPdfGenerator {
         var ry = leftStartY - 2f
         val phys = b.physicalReview
         val physItems = listOf(
-            Triple("Rayas", phys.rayas, phys.rayasNote),
-            Triple("Golpes", phys.golpes, phys.golpesNote),
-            Triple("Suciedad", phys.suciedad, phys.suciedadNote),
-            Triple("Flojo / Roto", phys.flojoRoto, phys.flojoRotoNote),
-            Triple("Desgaste", phys.desgaste, phys.desgasteNote),
-            Triple("Otros", phys.otros, phys.otrosNote)
+            Triple(if (isEn) "Scratches" else "Rayas", phys.rayas, phys.rayasNote),
+            Triple(if (isEn) "Dents / Hits" else "Golpes", phys.golpes, phys.golpesNote),
+            Triple(if (isEn) "Dirt" else "Suciedad", phys.suciedad, phys.suciedadNote),
+            Triple(if (isEn) "Loose / Broken" else "Flojo / Roto", phys.flojoRoto, phys.flojoRotoNote),
+            Triple(if (isEn) "Wear" else "Desgaste", phys.desgaste, phys.desgasteNote),
+            Triple(if (isEn) "Other" else "Otros", phys.otros, phys.otrosNote)
         )
         physItems.forEach { (label, checked, note) ->
             drawCheckbox(canvas, revX, ry - 7.5f, 8.5f, checked, pLine)
@@ -233,29 +237,32 @@ object BoletaPdfGenerator {
         y = maxOf(leftStartY + 78f, ry + 4f)
         val chSi = if (b.originalChargerAvailable == true) "X" else " "
         val chNo = if (b.originalChargerAvailable == false) "X" else " "
-        canvas.drawText("Cargador Original Disponible  SI ( $chSi )  NO ( $chNo )   Serial / CT: ", MARGIN_L, y, pBold)
-        if (b.originalChargerAvailable == true && b.chargerSerial.isNotBlank()) {
-            canvas.drawText(b.chargerSerial.take(36), MARGIN_L + 262f, y - 1f, pHand)
+        val chargerLabel = if (isEn) {
+            "Original Charger Available  YES ( $chSi )  NO ( $chNo )   Serial / CT: "
+        } else {
+            "Cargador Original Disponible  SI ( $chSi )  NO ( $chNo )   Serial / CT: "
         }
-        canvas.drawLine(MARGIN_L + 258f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
+        canvas.drawText(chargerLabel, MARGIN_L, y, pBold)
+        if (b.originalChargerAvailable == true && b.chargerSerial.isNotBlank()) {
+            canvas.drawText(b.chargerSerial.take(36), MARGIN_L + 266f, y - 1f, pHand)
+        }
+        canvas.drawLine(MARGIN_L + 262f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
 
         // ==================== SECCIÓN 2: VALIDACIÓN DE FALLA ====================
         y += 10f
         canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pHeaderBar)
-        canvas.drawText("VALIDACION DE FALLA", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
+        canvas.drawText(if (isEn) "FAULT VALIDATION" else "VALIDACION DE FALLA", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
 
         y += 25f
-        // Icono Laptop + BIOS / S.O
         drawLaptopIcon(canvas, MARGIN_L + 6f, y - 10f, pLine)
         canvas.drawText("Ver. BIOS:", MARGIN_L + 36f, y, pSmall)
         canvas.drawLine(MARGIN_L + 78f, y + 1.5f, MARGIN_L + 150f, y + 1.5f, pLine)
         canvas.drawText(b.biosVersion.take(14), MARGIN_L + 82f, y - 1f, pHand)
 
-        canvas.drawText("Ver. S.O:", MARGIN_L + 158f, y, pSmall)
+        canvas.drawText(if (isEn) "OS Ver.:" else "Ver. S.O:", MARGIN_L + 158f, y, pSmall)
         canvas.drawLine(MARGIN_L + 196f, y + 1.5f, MARGIN_L + 275f, y + 1.5f, pLine)
         canvas.drawText(b.osVersion.take(16), MARGIN_L + 200f, y - 1f, pHand)
 
-        // Icono Impresora + FW / Manual
         drawPrinterIcon(canvas, 320f, y - 10f, pLine)
         canvas.drawText("Ver. FW:", 350f, y, pSmall)
         canvas.drawLine(386f, y + 1.5f, 452f, y + 1.5f, pLine)
@@ -267,9 +274,11 @@ object BoletaPdfGenerator {
 
         y += 19f
         val testsText = b.testsPerformed.ifBlank {
-            doc.customDiagnosis?.takeIf { it.isNotBlank() } ?: doc.faultTemplate.diagnosis
+            doc.customDiagnosis?.takeIf { it.isNotBlank() }
+                ?: if (doc.cid.enabled) DocumentationGenerator.buildCidDiagnosis(doc)
+                else doc.faultTemplate.localizedDiagnosis(lang)
         }
-        canvas.drawText("Pruebas Realizadas:", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Tests Performed:" else "Pruebas Realizadas:", MARGIN_L, y, pBold)
         canvas.drawLine(MARGIN_L + 88f, y + 2f, 386f, y + 2f, pLine)
         canvas.drawLine(MARGIN_L, y + 18f, 386f, y + 18f, pLine)
         canvas.drawLine(MARGIN_L, y + 34f, 386f, y + 34f, pLine)
@@ -285,26 +294,26 @@ object BoletaPdfGenerator {
             maxLines = 3
         )
 
-        // Checkboxes derecha de Validación de Falla
         val valCbX = 402f
         drawCheckbox(canvas, valCbX, y - 8f, 8.5f, b.faultConfirmed, pLine)
-        canvas.drawText("Falla Reportada Confirmada", valCbX + 14f, y, pText)
+        canvas.drawText(if (isEn) "Reported Fault Confirmed" else "Falla Reportada Confirmada", valCbX + 14f, y, pText)
 
         drawCheckbox(canvas, valCbX, y + 9f, 8.5f, b.faultNotReplicated, pLine)
-        canvas.drawText("Falla Reportada No replicada", valCbX + 14f, y + 17f, pText)
+        canvas.drawText(if (isEn) "Reported Fault Not Replicated" else "Falla Reportada No replicada", valCbX + 14f, y + 17f, pText)
 
         drawCheckbox(canvas, valCbX, y + 26f, 8.5f, b.additionalFaultFound, pLine)
-        canvas.drawText("Falla Adicional Encontrada", valCbX + 14f, y + 34f, pText)
+        canvas.drawText(if (isEn) "Additional Fault Found" else "Falla Adicional Encontrada", valCbX + 14f, y + 34f, pText)
 
         y += 50f
-        canvas.drawText("Resultados UEFI:", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "UEFI Results:" else "Resultados UEFI:", MARGIN_L, y, pBold)
         canvas.drawLine(MARGIN_L + 75f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
-        canvas.drawText(b.uefiResults.ifBlank { "Superado" }, MARGIN_L + 80f, y - 1f, pHand)
+        val defaultUefi = if (doc.cid.enabled) "N/A (CID)" else if (isEn) "Passed" else "Superado"
+        canvas.drawText(b.uefiResults.ifBlank { defaultUefi }, MARGIN_L + 80f, y - 1f, pHand)
 
         // ==================== SECCIÓN 3: PARTES RECOMENDADAS ====================
         y += 10f
         canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pHeaderBar)
-        canvas.drawText("PARTES RECOMENDADAS", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
+        canvas.drawText(if (isEn) "RECOMMENDED PARTS" else "PARTES RECOMENDADAS", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
 
         y += 16f
         val col1 = MARGIN_L
@@ -324,15 +333,15 @@ object BoletaPdfGenerator {
             textAlign = Paint.Align.CENTER
         }
         canvas.drawRect(col1, y, colEnd, y + headerH, pBlackFill)
-        canvas.drawText("N° de Parte", (col1 + col2) / 2f, y + 10.5f, pWhiteBold)
-        canvas.drawText("Descripción", (col2 + col3) / 2f, y + 10.5f, pWhiteBold)
-        canvas.drawText("Estado de Parte a Retornar", (col3 + colEnd) / 2f, y + 10.5f, pWhiteBold)
+        canvas.drawText(if (isEn) "Part Number" else "N° de Parte", (col1 + col2) / 2f, y + 10.5f, pWhiteBold)
+        canvas.drawText(if (isEn) "Description" else "Descripción", (col2 + col3) / 2f, y + 10.5f, pWhiteBold)
+        canvas.drawText(if (isEn) "Return Part Status" else "Estado de Parte a Retornar", (col3 + colEnd) / 2f, y + 10.5f, pWhiteBold)
 
         y += headerH
-        val effectiveParts: List<BoletaPartRow> = if (b.parts.isNotEmpty()) {
-            b.parts
-        } else {
-            doc.selectedComponents.map {
+        val effectiveParts: List<BoletaPartRow> = when {
+            doc.cid.enabled -> emptyList()
+            b.parts.isNotEmpty() -> b.parts
+            else -> doc.selectedComponents.map {
                 BoletaPartRow(
                     partNumber = "",
                     description = it.defaultPartDescription,
@@ -357,7 +366,6 @@ object BoletaPdfGenerator {
                 canvas.drawText(part.description.take(28), col2 + 4f, textY, pHand)
             }
 
-            // 4 checkboxes de estado por fila
             val statusStartX = col3 + 8f
             val statuses = listOf(
                 Pair(PartReturnStatus.NUEVA, 0f),
@@ -368,7 +376,7 @@ object BoletaPdfGenerator {
             statuses.forEach { (st, dx) ->
                 val checked = part != null && part.status == st
                 drawCheckbox(canvas, statusStartX + dx, rowTop + 3.5f, 8f, checked, pLine)
-                canvas.drawText(st.label, statusStartX + dx + 11.5f, textY, pSmall)
+                canvas.drawText(st.label(lang), statusStartX + dx + 11.5f, textY, pSmall)
             }
         }
 
@@ -376,10 +384,15 @@ object BoletaPdfGenerator {
 
         // ==================== SECCIÓN 4: PROCEDIMIENTOS Y/O ACCIONES REALIZADAS ====================
         canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pHeaderBar)
-        canvas.drawText("PROCEDIMIENTOS Y/O ACCIONES REALIZADAS", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
+        canvas.drawText(
+            if (isEn) "PROCEDURES AND/OR ACTIONS PERFORMED" else "PROCEDIMIENTOS Y/O ACCIONES REALIZADAS",
+            PAGE_WIDTH / 2f,
+            y + 10.5f,
+            pBarTitle
+        )
 
         y += 25f
-        canvas.drawText("Actualizaciones / Instalaciones:", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Updates / Installations:" else "Actualizaciones / Instalaciones:", MARGIN_L, y, pBold)
         canvas.drawText("Drivers", 198f, y, pText)
         canvas.drawLine(229f, y + 1.5f, 274f, y + 1.5f, pLine)
         canvas.drawText(b.driversUpdated.take(8), 234f, y - 1f, pHand)
@@ -388,42 +401,49 @@ object BoletaPdfGenerator {
         canvas.drawLine(306f, y + 1.5f, 348f, y + 1.5f, pLine)
         canvas.drawText(b.biosUpdated.take(8), 311f, y - 1f, pHand)
 
-        canvas.drawText("S.O", 356f, y, pText)
+        canvas.drawText(if (isEn) "OS" else "S.O", 356f, y, pText)
         canvas.drawLine(375f, y + 1.5f, 418f, y + 1.5f, pLine)
         canvas.drawText(b.osUpdated.take(8), 380f, y - 1f, pHand)
 
         val tatSi = if (b.tattooed == true) "X" else " "
         val tatNo = if (b.tattooed == false) "X" else " "
-        canvas.drawText("Tatuado: Si ( $tatSi ) No ( $tatNo )", 432f, y, pText)
+        val tatLabel = if (isEn) "Tattooed: Yes ( $tatSi ) No ( $tatNo )" else "Tatuado: Si ( $tatSi ) No ( $tatNo )"
+        canvas.drawText(tatLabel, 432f, y, pText)
 
         y += 18f
-        canvas.drawText("Informes / Comprobantes:", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Reports / Logs:" else "Informes / Comprobantes:", MARGIN_L, y, pBold)
         val mImg = if (b.reportImageDiags) "X" else " "
         val mPlot = if (b.reportServicePlot) "X" else " "
         val mLog = if (b.reportLogServicios) "X" else " "
         val mOtros = if (b.reportOtros) "X" else " "
-        canvas.drawText(
-            "Image Diags ( $mImg )   Service Plot ( $mPlot )   Log de Servicios ( $mLog )   Otros ( $mOtros )",
-            198f,
-            y,
-            pText
-        )
+        val logText = if (isEn) {
+            "Image Diags ( $mImg )   Service Plot ( $mPlot )   Service Log ( $mLog )   Other ( $mOtros )"
+        } else {
+            "Image Diags ( $mImg )   Service Plot ( $mPlot )   Log de Servicios ( $mLog )   Otros ( $mOtros )"
+        }
+        canvas.drawText(logText, 198f, y, pText)
 
         // ==================== SECCIÓN 5: RESULTADOS ====================
         y += 9f
         canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pHeaderBar)
-        canvas.drawText("RESULTADOS", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
+        canvas.drawText(if (isEn) "RESULTS" else "RESULTADOS", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
 
         y += 24f
         drawCheckbox(canvas, MARGIN_L, y - 8f, 8.5f, b.outcome == RepairOutcome.INCOMPLETA, pLine)
-        canvas.drawText("Reparación Incompleta:", MARGIN_L + 13f, y, pBold)
-        canvas.drawText("DOA ( )   AxB ( )   Parte Adicional ( )   SMC.bin ( )   Parte Errada ( )   Elevación ( )", 154f, y, pSmall)
+        canvas.drawText(if (isEn) "Incomplete Repair:" else "Reparación Incompleta:", MARGIN_L + 13f, y, pBold)
+        canvas.drawText(
+            if (isEn) "DOA ( )   AxB ( )   Additional Part ( )   SMC.bin ( )   Wrong Part ( )   Escalation ( )"
+            else "DOA ( )   AxB ( )   Parte Adicional ( )   SMC.bin ( )   Parte Errada ( )   Elevación ( )",
+            154f,
+            y,
+            pSmall
+        )
 
         y += 17f
         drawCheckbox(canvas, MARGIN_L, y - 8f, 8.5f, b.outcome == RepairOutcome.CANCELADO, pLine)
-        canvas.drawText("Servicio Cancelado", MARGIN_L + 13f, y, pBold)
+        canvas.drawText(if (isEn) "Service Cancelled" else "Servicio Cancelado", MARGIN_L + 13f, y, pBold)
 
-        canvas.drawText("Observaciones:", 154f, y, pBold)
+        canvas.drawText(if (isEn) "Observations:" else "Observaciones:", 154f, y, pBold)
         canvas.drawLine(224f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
         canvas.drawLine(154f, y + 18f, MARGIN_R - 4f, y + 18f, pLine)
 
@@ -442,31 +462,30 @@ object BoletaPdfGenerator {
 
         y += 18f
         drawCheckbox(canvas, MARGIN_L, y - 8f, 8.5f, b.outcome == RepairOutcome.COMPLETA, pLine)
-        canvas.drawText("Reparación Completa", MARGIN_L + 13f, y, pBold)
+        canvas.drawText(if (isEn) "Repair Completed" else "Reparación Completa", MARGIN_L + 13f, y, pBold)
 
         y += 24f
-        canvas.drawText("Hora de Inicio:", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Start Time:" else "Hora de Inicio:", MARGIN_L, y, pBold)
         canvas.drawLine(MARGIN_L + 66f, y + 2f, 194f, y + 2f, pLine)
         canvas.drawText(b.startTime, MARGIN_L + 72f, y - 1f, pHand)
 
-        canvas.drawText("Hora de Finalización:", 212f, y, pBold)
+        canvas.drawText(if (isEn) "End Time:" else "Hora de Finalización:", 212f, y, pBold)
         canvas.drawLine(308f, y + 2f, 412f, y + 2f, pLine)
         canvas.drawText(b.endTime, 314f, y - 1f, pHand)
 
-        canvas.drawText("Documentado en Gitlab", 436f, y, pBold)
+        canvas.drawText(if (isEn) "Documented in Gitlab" else "Documentado en Gitlab", 436f, y, pBold)
         drawCheckbox(canvas, MARGIN_R - 14f, y - 8f, 8.5f, b.documentedInGitlab, pLine)
 
         // ==================== SECCIÓN 6: CLIENTE + FIRMA + CARITAS ====================
         y += 12f
         canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pHeaderBar)
-        canvas.drawText("CLIENTE", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
+        canvas.drawText(if (isEn) "CLIENT" else "CLIENTE", PAGE_WIDTH / 2f, y + 10.5f, pBarTitle)
 
         y += 28f
-        canvas.drawText("Nombre y Apellido:", MARGIN_L, y, pBold)
+        canvas.drawText(if (isEn) "Full Name:" else "Nombre y Apellido:", MARGIN_L, y, pBold)
         canvas.drawLine(MARGIN_L + 86f, y + 2f, 294f, y + 2f, pLine)
         canvas.drawText(b.clientFullName.take(32), MARGIN_L + 90f, y - 1f, pHand)
 
-        // Recuadro / línea de firma táctil del cliente
         val sigBox = RectF(MARGIN_L + 20f, y + 10f, 290f, y + 66f)
         if (b.signatureStrokes.isNotEmpty() && b.signatureCanvasWidth > 0f && b.signatureCanvasHeight > 0f) {
             val sigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -497,12 +516,21 @@ object BoletaPdfGenerator {
         }
         canvas.drawLine(MARGIN_L + 20f, y + 68f, 290f, y + 68f, pLine)
         val pSigLabel = Paint(pSmall).apply { textAlign = Paint.Align.CENTER; color = Color.DKGRAY }
-        canvas.drawText("Firma del Cliente", (MARGIN_L + 20f + 290f) / 2f, y + 78f, pSigLabel)
+        canvas.drawText(
+            if (isEn) "Client Signature" else "Firma del Cliente",
+            (MARGIN_L + 20f + 290f) / 2f,
+            y + 78f,
+            pSigLabel
+        )
 
-        // Encuesta de satisfacción (1..10 caritas)
         val pollX = 326f
-        canvas.drawText("Ayúdenos a mejorar nuestro servicio calificando su", pollX, y - 4f, pSmall)
-        canvas.drawText("experiencia con la atención recibida:", pollX, y + 6f, pSmall)
+        if (isEn) {
+            canvas.drawText("Help us improve our service by rating your", pollX, y - 4f, pSmall)
+            canvas.drawText("experience with the attention received:", pollX, y + 6f, pSmall)
+        } else {
+            canvas.drawText("Ayúdenos a mejorar nuestro servicio calificando su", pollX, y - 4f, pSmall)
+            canvas.drawText("experiencia con la atención recibida:", pollX, y + 6f, pSmall)
+        }
 
         drawSatisfactionFaces(canvas, pollX + 8f, y + 28f, b.satisfactionRating)
     }
@@ -551,10 +579,6 @@ object BoletaPdfGenerator {
         raw.recycle()
     }
 
-    /**
-     * Recorta los bordes transparentes o blancos puros del logo para mantener
-     * su tamaño exacto y nitidez al posicionarlo en el encabezado del PDF.
-     */
     private fun trimWhitespace(src: Bitmap): Bitmap {
         val w = src.width
         val h = src.height
@@ -656,11 +680,9 @@ object BoletaPdfGenerator {
                 canvas.drawCircle(cx, centerY, radius + 2.8f, selectedRing)
             }
             canvas.drawCircle(cx, centerY, radius, stroke)
-            // Ojos
             canvas.drawCircle(cx - 2.3f, centerY - 1.8f, 0.9f, eyePaint)
             canvas.drawCircle(cx + 2.3f, centerY - 1.8f, 0.9f, eyePaint)
 
-            // Boca (triste 1..4, neutra 5..6, feliz 7..10)
             val mouth = Path()
             when {
                 i <= 4 -> {
