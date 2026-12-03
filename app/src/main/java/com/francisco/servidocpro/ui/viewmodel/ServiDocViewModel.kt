@@ -510,13 +510,8 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(themeMode = mode) }
     }
 
-    fun cycleThemeMode() {
-        val next = when (_uiState.value.themeMode) {
-            ThemeMode.SYSTEM -> ThemeMode.DARK
-            ThemeMode.DARK -> ThemeMode.LIGHT
-            ThemeMode.LIGHT -> ThemeMode.SYSTEM
-        }
-        setThemeMode(next)
+    fun toggleLightDark(currentlyDark: Boolean) {
+        setThemeMode(if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK)
     }
 
     fun updateTechnicianName(name: String) {

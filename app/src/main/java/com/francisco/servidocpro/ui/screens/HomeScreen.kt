@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -161,14 +162,23 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    IconButton(onClick = { viewModel.cycleThemeMode() }) {
+                    val isDarkActive = when (state.themeMode) {
+                        ThemeMode.DARK -> true
+                        ThemeMode.LIGHT -> false
+                        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    }
+                    IconButton(onClick = { viewModel.toggleLightDark(isDarkActive) }) {
                         Icon(
-                            imageVector = if (state.themeMode == ThemeMode.DARK) {
+                            imageVector = if (isDarkActive) {
                                 Icons.Outlined.LightMode
                             } else {
                                 Icons.Outlined.DarkMode
                             },
-                            contentDescription = if (isEn) "Toggle theme" else "Cambiar tema"
+                            contentDescription = if (isDarkActive) {
+                                if (isEn) "Switch to Light Mode" else "Cambiar a Modo Claro"
+                            } else {
+                                if (isEn) "Switch to Dark Mode" else "Cambiar a Modo Oscuro"
+                            }
                         )
                     }
                     IconButton(onClick = { viewModel.navigateTo(AppScreen.SETTINGS) }) {
