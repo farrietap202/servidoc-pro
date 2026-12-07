@@ -39,6 +39,87 @@ object DocumentationGenerator {
     fun quickInspectionText(lang: AppLanguage): String =
         if (lang == AppLanguage.EN) QUICK_INSPECTION_TEXT_EN else QUICK_INSPECTION_TEXT
 
+    const val QUICK_PRINTER_INSPECTION_TEXT: String =
+        "se valida numero de serial del equipo\n\n" +
+            "Carcasa / Cubiertas: ok\n\n" +
+            "Panel de control / Pantalla: ok\n\n" +
+            "Bandejas de papel: ok\n\n" +
+            "Rodillos / Alimentador: ok\n\n" +
+            "Tóner / Cartuchos: ok\n\n" +
+            "Unidad fusora / Escáner: ok\n\n" +
+            "Cable de poder: ok\n\n" +
+            "Puertos (USB / Red): ok"
+
+    const val QUICK_PRINTER_INSPECTION_TEXT_EN: String =
+        "Device serial number validated\n\n" +
+            "Covers / Casing: ok\n\n" +
+            "Control panel / Display: ok\n\n" +
+            "Paper trays: ok\n\n" +
+            "Rollers / Feeder: ok\n\n" +
+            "Toner / Cartridges: ok\n\n" +
+            "Fuser unit / Scanner: ok\n\n" +
+            "Power cord: ok\n\n" +
+            "Ports (USB / Network): ok"
+
+    fun quickPrinterInspectionText(lang: AppLanguage): String =
+        if (lang == AppLanguage.EN) QUICK_PRINTER_INSPECTION_TEXT_EN else QUICK_PRINTER_INSPECTION_TEXT
+
+    fun blankDocumentationTemplate(lang: AppLanguage): String {
+        return if (lang == AppLanguage.EN) {
+            buildString {
+                appendLine("• Date: ")
+                appendLine("• Technician: ")
+                appendLine("• Repair Type: ")
+                appendLine()
+                appendLine("• Fault Report: ")
+                appendLine("• Fault Detail: ")
+                appendLine("• Diagnosis: ")
+                appendLine()
+                appendLine("• Components Used:")
+                appendLine("   - ")
+                appendLine()
+                appendLine("• Repair Procedure:")
+                appendLine("   1. ")
+                appendLine("   2. ")
+                appendLine("   3. ")
+                appendLine("   4. ")
+                appendLine()
+                appendLine("• Client Confirmation: ")
+                appendLine()
+                appendLine("• Authorized Experts Center (CEA) Escalation: ")
+                appendLine("• Action Plan: ")
+                appendLine("• CEA Resolution: ")
+                append("• CEA Agent Full Name: ")
+            }
+        } else {
+            buildString {
+                appendLine("• Fecha: ")
+                appendLine("• Técnico: ")
+                appendLine("• Tipo de reparación: ")
+                appendLine()
+                appendLine("• Reporte de falla: ")
+                appendLine("• Detalle de la falla: ")
+                appendLine("• Diagnóstico: ")
+                appendLine()
+                appendLine("• Componentes utilizados:")
+                appendLine("   - ")
+                appendLine()
+                appendLine("• Procedimiento de reparación:")
+                appendLine("   1. ")
+                appendLine("   2. ")
+                appendLine("   3. ")
+                appendLine("   4. ")
+                appendLine()
+                appendLine("• Confirmación del cliente: ")
+                appendLine()
+                appendLine("• Escalada al Centro de Expertos Autorizado (CEA): ")
+                appendLine("• Plan de acción: ")
+                appendLine("• Resolución por parte del CEA: ")
+                append("• Nombre y apellido del agente CEA: ")
+            }
+        }
+    }
+
     fun buildCidDiagnosis(input: DocumentationInput): String {
         val lang = input.language
         val finding = input.cid.cause.finding(lang)

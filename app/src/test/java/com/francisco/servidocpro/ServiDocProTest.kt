@@ -142,7 +142,28 @@ class ServiDocProTest {
 
     @Test
     fun appUpdater_comparesSemanticVersionsCorrectly() {
-        assertTrue(AppUpdater.compareVersions("v1.0.5", "1.0.4") > 0)
-        assertEquals(0, AppUpdater.compareVersions("v1.0.5", "1.0.5"))
+        assertTrue(AppUpdater.compareVersions("v1.0.7", "1.0.6") > 0)
+        assertEquals(0, AppUpdater.compareVersions("v1.0.7", "1.0.7"))
+    }
+
+    @Test
+    fun printerInspectionAndBlankTemplate_generateExpectedStructure() {
+        val printerEs = DocumentationGenerator.quickPrinterInspectionText(AppLanguage.ES)
+        assertTrue(printerEs.contains("Bandejas de papel: ok"))
+        assertTrue(printerEs.contains("Tóner / Cartuchos: ok"))
+
+        val printerEn = DocumentationGenerator.quickPrinterInspectionText(AppLanguage.EN)
+        assertTrue(printerEn.contains("Paper trays: ok"))
+        assertTrue(printerEn.contains("Toner / Cartridges: ok"))
+
+        val blankEs = DocumentationGenerator.blankDocumentationTemplate(AppLanguage.ES)
+        assertTrue(blankEs.contains("• Fecha: "))
+        assertTrue(blankEs.contains("• Reporte de falla: "))
+        assertTrue(blankEs.contains("   1. "))
+        assertFalse(blankEs.contains("Francisco"))
+
+        val blankEn = DocumentationGenerator.blankDocumentationTemplate(AppLanguage.EN)
+        assertTrue(blankEn.contains("• Date: "))
+        assertTrue(blankEn.contains("• Fault Report: "))
     }
 }

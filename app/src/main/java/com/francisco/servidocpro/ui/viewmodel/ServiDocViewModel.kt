@@ -298,12 +298,37 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         return true
     }
 
+    fun copyBlankDocumentationToClipboard(): Boolean {
+        val lang = _uiState.value.language
+        val text = DocumentationGenerator.blankDocumentationTemplate(lang)
+        val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("Blank Documentation", text)
+        clipboard.setPrimaryClip(clip)
+        showMessage(
+            if (lang == AppLanguage.EN) "Blank template copied to clipboard"
+            else "Documentación limpia copiada al portapapeles"
+        )
+        return true
+    }
+
     fun copyInspectionToClipboard(): Boolean {
         val lang = _uiState.value.language
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText("Inspection", DocumentationGenerator.quickInspectionText(lang))
         clipboard.setPrimaryClip(clip)
         showMessage(if (lang == AppLanguage.EN) "Inspection copied to clipboard" else "Inspección copiada al portapapeles")
+        return true
+    }
+
+    fun copyPrinterInspectionToClipboard(): Boolean {
+        val lang = _uiState.value.language
+        val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("Printer Inspection", DocumentationGenerator.quickPrinterInspectionText(lang))
+        clipboard.setPrimaryClip(clip)
+        showMessage(
+            if (lang == AppLanguage.EN) "Printer inspection copied to clipboard"
+            else "Inspección de impresión copiada al portapapeles"
+        )
         return true
     }
 
@@ -444,6 +469,30 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                         lastGeneratedPdf = result
                     )
                 }
+                sharePdfFile(result)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isGeneratingPdf = false,
+                        snackbarMessage = "Error PDF: ${e.localizedMessage ?: "retry"}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun generateAndShareBlankPdf() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isGeneratingPdf = true) }
+            try {
+                val state = _uiState.value
+                val result = BoletaPdfGenerator.generateBoletaPdf(
+                    context = getApplication(),
+                    docInput = state.docInput,
+                    boleta = state.boleta,
+                    blankTemplate = true
+                )
+                _uiState.update { it.copy(isGeneratingPdf = false) }
                 sharePdfFile(result)
             } catch (e: Exception) {
                 _uiState.update {

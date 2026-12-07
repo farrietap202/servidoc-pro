@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
@@ -526,6 +527,23 @@ fun BoletaSignatureScreen(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = if (isEn) "Share PDF" else "Compartir PDF",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            OutlinedButton(
+                onClick = { viewModel.generateAndShareBlankPdf() },
+                enabled = !state.isGeneratingPdf,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Outlined.Description, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isEn) "Share Blank PDF Form" else "Compartir Boleta en Limpio",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
