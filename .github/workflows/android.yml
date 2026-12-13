@@ -36,31 +36,60 @@ jobs:
             echo "HAS_KEYSTORE=false" >> "$GITHUB_ENV"
           fi
 
+      - name: Restore beta keystore (optional secret)
+        env:
+          BETA_KEYSTORE_BASE64: ${{ secrets.BETA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$BETA_KEYSTORE_BASE64" ]; then
+            mkdir -p keystore
+            echo "$BETA_KEYSTORE_BASE64" | base64 -d > keystore/servidocpro-beta.jks
+            echo "HAS_BETA_KEYSTORE=true" >> "$GITHUB_ENV"
+          else
+            echo "HAS_BETA_KEYSTORE=false" >> "$GITHUB_ENV"
+          fi
+
       - name: Unit tests
-        run: gradle --no-daemon testDebugUnitTest
+        run: gradle --no-daemon testStableDebugUnitTest
 
       - name: Build APKs
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon assembleDebug assembleRelease
+          BETA_KEYSTORE_PASSWORD: ${{ secrets.BETA_KEYSTORE_PASSWORD }}
+          BETA_KEY_ALIAS: ${{ secrets.BETA_KEY_ALIAS }}
+          BETA_KEY_PASSWORD: ${{ secrets.BETA_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleStableDebug assembleStableRelease assembleBetaRelease
 
       - uses: actions/upload-artifact@v4
         with:
           name: servidocpro-apks
           path: app/build/outputs/apk/**/*.apk
 
-      - name: Publish GitHub Release (in-app updater)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish stable release (in-app updater)
+        if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-beta')
         run: |
           if [ "$HAS_KEYSTORE" != "true" ]; then
             echo "::error::Falta el secreto KEYSTORE_BASE64: el APK debe firmarse con la misma llave para actualizar la app instalada."
             exit 1
           fi
           TAG="${GITHUB_REF_NAME}"
-          cp app/build/outputs/apk/release/app-release.apk "ServiDocPro-${TAG}-release.apk"
+          cp app/build/outputs/apk/stable/release/app-stable-release.apk "ServiDocPro-${TAG}-release.apk"
           gh release create "$TAG" "ServiDocPro-${TAG}-release.apk" --title "ServiDoc Pro ${TAG}" --notes-file RELEASE_NOTES.md || \
             gh release upload "$TAG" "ServiDocPro-${TAG}-release.apk" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Publish beta pre-release (in-app updater, canal beta)
+        if: startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-beta')
+        run: |
+          if [ "$HAS_BETA_KEYSTORE" != "true" ]; then
+            echo "::error::Falta el secreto BETA_KEYSTORE_BASE64 (llave servidocpro-beta.jks)."
+            exit 1
+          fi
+          TAG="${GITHUB_REF_NAME}"
+          cp app/build/outputs/apk/beta/release/app-beta-release.apk "ServiDocPro-${TAG}.apk"
+          gh release create "$TAG" "ServiDocPro-${TAG}.apk" --prerelease --title "ServiDoc Pro Beta ${TAG}" --notes-file RELEASE_NOTES.md || \
+            gh release upload "$TAG" "ServiDocPro-${TAG}.apk" --clobber
         env:
           GH_TOKEN: ${{ github.token }}

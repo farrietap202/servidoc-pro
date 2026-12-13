@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -28,8 +29,10 @@ sealed class UpdateCheckResult {
 object AppUpdater {
 
     /**
-     * Compara dos versiones semánticas (ej. "1.0.0" vs "v1.1.0").
+     * Compara dos versiones semánticas (ej. "1.0.0" vs "v1.1.0" o "1.0.8-beta.2").
      * Retorna > 0 si remoteVersion es mayor que currentVersion.
+     * Una beta es menor que la versión estable con el mismo número (1.0.8-beta.3 < 1.0.8);
+     * entre betas se compara el número final (beta.2 > beta.1). "-debug" se ignora.
      */
     fun compareVersions(remoteVersion: String, currentVersion: String): Int {
         val remoteParts = parseVersionNumbers(remoteVersion)
@@ -40,7 +43,7 @@ object AppUpdater {
             val c = currentParts.getOrElse(i) { 0 }
             if (r != c) return r.compareTo(c)
         }
-        return 0
+        return betaNumber(remoteVersion).compareTo(betaNumber(currentVersion))
     }
 
     private fun parseVersionNumbers(raw: String): List<Int> {
@@ -48,9 +51,36 @@ object AppUpdater {
         return cleaned.split(".").map { it.toIntOrNull() ?: 0 }
     }
 
+    /** Número de beta ("1.0.8-beta.2" → 2); una versión estable cuenta como la mayor. */
+    private fun betaNumber(raw: String): Int {
+        val match = Regex("""-beta\.?(\d*)""", RegexOption.IGNORE_CASE).find(raw)
+            ?: return Int.MAX_VALUE
+        return match.groupValues[1].toIntOrNull() ?: 0
+    }
+
+    fun isBetaTag(tag: String): Boolean = tag.contains("-beta", ignoreCase = true)
+
+    /**
+     * Del listado de /releases elige la versión más nueva del canal indicado:
+     * "beta" → solo etiquetas con -beta; "stable" → solo etiquetas sin -beta.
+     */
+    fun pickLatestForChannel(releases: JSONArray, channel: String): JSONObject? {
+        val wantBeta = channel.equals("beta", ignoreCase = true)
+        var best: JSONObject? = null
+        for (i in 0 until releases.length()) {
+            val rel = releases.optJSONObject(i) ?: continue
+            if (rel.optBoolean("draft", false)) continue
+            val tag = rel.optString("tag_name", "")
+            if (tag.isBlank() || isBetaTag(tag) != wantBeta) continue
+            if (best == null || compareVersions(tag, best.optString("tag_name")) > 0) best = rel
+        }
+        return best
+    }
+
     suspend fun checkForUpdates(
         githubRepo: String,
-        currentVersion: String
+        currentVersion: String,
+        channel: String = "stable"
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         val repo = githubRepo.trim().removePrefix("https://github.com/").trim('/')
         if (!repo.contains("/")) {
@@ -60,7 +90,9 @@ object AppUpdater {
         }
 
         try {
-            val apiUrl = "https://api.github.com/repos/$repo/releases/latest"
+            val isBeta = channel.equals("beta", ignoreCase = true)
+            val apiUrl = if (isBeta) "https://api.github.com/repos/$repo/releases?per_page=30"
+            else "https://api.github.com/repos/$repo/releases/latest"
             val conn = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 10000
@@ -79,7 +111,10 @@ object AppUpdater {
             }
 
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(body)
+            val json = if (isBeta) {
+                pickLatestForChannel(JSONArray(body), channel)
+                    ?: return@withContext UpdateCheckResult.UpToDate(currentVersion)
+            } else JSONObject(body)
             val tagName = json.optString("tag_name", currentVersion)
             val releaseName = json.optString("name", tagName)
             val notes = json.optString("body", "Mejoras de estabilidad y nuevas funciones.")

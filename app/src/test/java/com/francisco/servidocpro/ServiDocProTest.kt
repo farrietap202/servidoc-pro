@@ -144,6 +144,10 @@ class ServiDocProTest {
     fun appUpdater_comparesSemanticVersionsCorrectly() {
         assertTrue(AppUpdater.compareVersions("v1.0.7", "1.0.6") > 0)
         assertEquals(0, AppUpdater.compareVersions("v1.0.7", "1.0.7"))
+        assertTrue(AppUpdater.compareVersions("v1.0.8-beta.2", "1.0.8-beta.1") > 0)
+        assertTrue(AppUpdater.compareVersions("v1.0.9-beta.1", "1.0.8-beta.5") > 0)
+        assertTrue(AppUpdater.compareVersions("v1.0.8", "1.0.8-beta.3") > 0)
+        assertEquals(0, AppUpdater.compareVersions("v1.0.8-beta.1", "1.0.8-beta.1-debug"))
     }
 
     @Test

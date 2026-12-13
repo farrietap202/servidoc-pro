@@ -21,6 +21,25 @@ android {
         }
     }
 
+    // Dos canales instalables por separado:
+    //  - stable: com.francisco.servidocpro, firmado con keystore/servidocpro-release.jks
+    //  - beta:   com.francisco.servidocpro.beta, firmado con keystore/servidocpro-beta.jks
+    flavorDimensions += "channel"
+    productFlavors {
+        create("stable") {
+            dimension = "channel"
+            resValue("string", "app_name", "ServiDoc Pro")
+            buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
+        }
+        create("beta") {
+            dimension = "channel"
+            applicationIdSuffix = ".beta"
+            versionNameSuffix = "-beta.1"
+            resValue("string", "app_name", "ServiDoc Pro Beta")
+            buildConfigField("String", "UPDATE_CHANNEL", "\"beta\"")
+        }
+    }
+
     signingConfigs {
         create("release") {
             val keystoreFile = file("../keystore/servidocpro-release.jks")
@@ -29,6 +48,16 @@ android {
                 storePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "ServiDocPro2026!"
                 keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "servidocpro"
                 keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "ServiDocPro2026!"
+            }
+        }
+        create("beta") {
+            val keystoreFile = file("../keystore/servidocpro-beta.jks")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = System.getenv("BETA_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("BETA_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "servidocpro-beta"
+                keyPassword = System.getenv("BETA_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+                    ?: System.getenv("BETA_KEYSTORE_PASSWORD") ?: ""
             }
         }
     }
@@ -41,14 +70,18 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            val releaseSigning = signingConfigs.findByName("release")
-            if (releaseSigning?.storeFile != null && releaseSigning.storeFile!!.exists()) {
-                signingConfig = releaseSigning
-            }
         }
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+        }
+    }
+
+    // Cada canal usa su propia llave (si el archivo existe); si no, el APK sale sin firmar.
+    productFlavors.forEach { flavor ->
+        val cfg = signingConfigs.findByName(if (flavor.name == "beta") "beta" else "release")
+        if (cfg?.storeFile?.exists() == true) {
+            flavor.signingConfig = cfg
         }
     }
 

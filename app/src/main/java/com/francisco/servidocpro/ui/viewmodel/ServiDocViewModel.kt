@@ -761,7 +761,8 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(isCheckingUpdate = true, updateResult = null) }
             val result = AppUpdater.checkForUpdates(
                 githubRepo = _uiState.value.githubRepo,
-                currentVersion = BuildConfig.VERSION_NAME
+                currentVersion = BuildConfig.VERSION_NAME,
+                channel = BuildConfig.UPDATE_CHANNEL
             )
             _uiState.update { it.copy(isCheckingUpdate = false, updateResult = result) }
         }
