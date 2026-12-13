@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -248,7 +250,9 @@ fun HomeScreen(
 
             // ==================== ACCIONES RÁPIDAS ====================
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (!isJj) {
@@ -285,27 +289,34 @@ fun HomeScreen(
             }
 
             if (!isJj) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (isEn) "Copy inspection" else "Copiar inspección",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AssistChip(
-                        onClick = { viewModel.copyInspectionToClipboard() },
-                        label = { Text(if (isEn) "Laptop" else "Equipo") },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) }
-                    )
-                    AssistChip(
-                        onClick = { viewModel.copyPrinterInspectionToClipboard() },
-                        label = { Text(if (isEn) "Printer" else "Impresora") },
-                        leadingIcon = { Icon(Icons.Outlined.Print, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) }
-                    )
+                Column {
+                    FieldLabel(if (isEn) "Copy inspection template" else "Copiar plantilla de inspección")
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.copyInspectionToClipboard() },
+                            shape = RoundedCornerShape(Ui.ControlRadius),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isEn) "Laptop" else "Equipo", maxLines = 1)
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.copyPrinterInspectionToClipboard() },
+                            shape = RoundedCornerShape(Ui.ControlRadius),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp)
+                        ) {
+                            Icon(Icons.Outlined.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (isEn) "Printer" else "Impresora", maxLines = 1)
+                        }
+                    }
                 }
             }
 
@@ -899,6 +910,7 @@ private fun RowScope.QuickTile(
         border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         modifier = Modifier
             .weight(1f)
+            .fillMaxHeight()
             .heightIn(min = 76.dp)
     ) {
         Column(

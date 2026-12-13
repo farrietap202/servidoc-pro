@@ -1,11 +1,11 @@
-ServiDoc Pro Beta (app aparte: com.francisco.servidocpro.beta). Se instala junto a la versión estable y se actualiza sola desde "Buscar y Actualizar" con las versiones beta.
+ServiDoc Pro Beta v1.0.8-beta.2 – Nuevo diseño
 
-Mejoras en v1.0.8:
-- Nuevo formato J&J (manos remotas, HCL J&J LATAM): documentación lista para copiar estructurada igual que la boleta (Cliente, Estado del equipo, Diagnóstico, Acciones, Solución, Resultado, Partes, Notas, Horas) y boleta PDF J&J de 2 páginas.
-- "Leer orden" J&J: pega el texto de la orden y se llenan RITM, TASK, Site ID, contacto, email, teléfono y dirección.
-- Selector HP / Lenovo / J&J en la documentación lista para copiar. Lenovo ya no incluye la escalada al Centro de Expertos (CEA).
-- IA local mejorada: escribe con tus palabras (ej. "cambié la placa y quedó funcionando") y redacta en tono técnico profesional. Botón "Otra redacción" para cambiar las palabras. Tolera errores de escritura.
-- Botón "Editar" en la documentación lista para copiar (con "Restaurar"); lo editado se refleja en la boleta PDF.
-- Nueva opción "Esperando parte": pregunta qué parte se necesita, si se cambió algo o no, y si las partes que llevas serán o no necesarias en la siguiente visita. Se refleja en la documentación y en la boleta (reparación incompleta).
-- Boleta PDF: descargar Llena, En blanco o Solo con la firma. HP/Lenovo incluyen hoja 2 con la documentación completa (opcional).
-- Firma del técnico guardada para las boletas J&J.
+- Pantalla principal reorganizada: formato arriba, asistente IA, acciones rápidas en mosaico (CID, Esperando parte, Limpiar) y secciones numeradas.
+- Textos que antes se cortaban ("Redactar con IA", "Compartir", "Inspección impresora") ahora se ven completos.
+- Componentes: se muestran solo los seleccionados; la lista completa se abre con "Agregar o cambiar componentes".
+- Documentación más fácil de leer (letra normal, vista plegable "Ver todo") y botones ordenados: Copiar, Editar, Compartir y Boleta PDF.
+- "Limpiar" pide confirmación para no borrar por accidente.
+- "Esperando parte" en pantalla completa con las 3 preguntas numeradas.
+- Boleta PDF: Llena / En blanco / Solo firma y Descargar / Compartir quedan fijos abajo; revisión física con botones; quitar filas de partes; calificación 1–10 en una sola fila.
+- Ajustes: "Buscar y actualizar" descarga e instala en un solo toque; si Android pide permiso para instalar, abre la pantalla del permiso.
+- Modo oscuro corregido (colores, barra de estado) y teclado que ya no tapa los campos.

@@ -93,8 +93,13 @@ class ScreenshotTest {
         val vm = vm(); vm.setThemeMode(ThemeMode.LIGHT); vm.setBrand(EquipmentBrand.LENOVO)
         vm.setWaitingPart(WaitingPartState(enabled = true, requiredPart = "teclado", requiredPartNumber = "5CB0Z69123",
             somethingChanged = false, carriedParts = CarriedPartsNextVisit.NOT_NEEDED))
+        shoot("03_home_lenovo_waiting_light", vm)
+    }
+
+    @Test fun home_hp_cid_light() {
+        val vm = vm(); vm.setThemeMode(ThemeMode.LIGHT)
         vm.toggleCidMode()
-        shoot("03_home_lenovo_waiting_cid_light", vm)
+        shoot("03b_home_hp_cid_light", vm)
     }
 
     @Test fun home_jj_light() {
