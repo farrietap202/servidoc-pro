@@ -12,7 +12,7 @@ android {
         applicationId = "com.francisco.servidocpro"
         minSdk = 30 // Android 11+
         targetSdk = 35
-        versionCode = 9
+        versionCode = 10
         versionName = "1.0.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -34,7 +34,7 @@ android {
         create("beta") {
             dimension = "channel"
             applicationIdSuffix = ".beta"
-            versionNameSuffix = "-beta.1"
+            versionNameSuffix = "-beta.2"
             resValue("string", "app_name", "ServiDoc Pro Beta")
             buildConfigField("String", "UPDATE_CHANNEL", "\"beta\"")
         }

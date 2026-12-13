@@ -58,16 +58,23 @@ class ScreenshotTest {
         }
     }
 
-    private fun shoot(name: String, vm: ServiDocViewModel) {
+    private fun shoot(name: String, vm: ServiDocViewModel, aiNotes: String? = null) {
         compose.setContent { App(vm) }
         compose.waitForIdle()
+        if (aiNotes != null) {
+            compose.runOnIdle {
+                vm.updateAiNotes(aiNotes)
+                vm.runAiAssistant(aiNotes)
+            }
+            repeat(100) {
+                if (vm.uiState.value.lastAiSuggestion == null || vm.uiState.value.isAiLoading) {
+                    Thread.sleep(50)
+                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                }
+            }
+            compose.waitForIdle()
+        }
         compose.onRoot().captureRoboImage("$out/$name.png")
-    }
-
-    private fun withAi(vm: ServiDocViewModel, notes: String) {
-        vm.updateAiNotes(notes)
-        vm.runAiAssistant(notes)
-        compose.waitUntil(10_000) { !vm.uiState.value.isAiLoading && vm.uiState.value.lastAiSuggestion != null }
     }
 
     private val sig = SignatureStroke(listOf(30f to 120f, 80f to 60f, 140f to 130f, 200f to 50f, 260f to 120f, 330f to 70f))
@@ -79,8 +86,7 @@ class ScreenshotTest {
 
     @Test fun home_hp_ai_dark() {
         val vm = vm(); vm.setThemeMode(ThemeMode.DARK)
-        withAi(vm, "No enciende, revisé y encontré la placa madre en corto, cambié la placa madre y quedó funcionando")
-        shoot("02_home_hp_ai_dark", vm)
+        shoot("02_home_hp_ai_dark", vm, "No enciende, revisé y encontré la placa madre en corto, cambié la placa madre y quedó funcionando")
     }
 
     @Test fun home_lenovo_waiting_light() {
@@ -94,8 +100,7 @@ class ScreenshotTest {
     @Test fun home_jj_light() {
         val vm = vm(); vm.setThemeMode(ThemeMode.LIGHT); vm.setBrand(EquipmentBrand.JJ)
         vm.applyJjTicket("RITM0123456 TASK0456789 Site ID: CR-SJO-01 Address: Edificio 5, Coyol Free Zone, Alajuela Contact: SERGIO BARRANTES MAYORGA sbarrant@its.jnj.com +506 8888 7777")
-        withAi(vm, "Di acceso de consola al switch, el ingeniero actualizó el IOS, reinicié el switch y quedó funcionando, tomé fotos")
-        shoot("04_home_jj_light", vm)
+        shoot("04_home_jj_light", vm, "Di acceso de consola al switch, el ingeniero actualizó el IOS, reinicié el switch y quedó funcionando, tomé fotos")
     }
 
     @Test fun boleta_hp_light() {
@@ -125,6 +130,13 @@ class ScreenshotTest {
     }
 
     @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    @Test fun boleta_phone_viewport() {
+        val vm = vm(); vm.setThemeMode(ThemeMode.LIGHT)
+        vm.navigateTo(AppScreen.BOLETA_SIGNATURE)
+        shoot("11_boleta_phone_viewport", vm)
+    }
+
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
     @Test fun waiting_dialog() {
         compose.setContent {
             ServiDocProTheme(ThemeMode.LIGHT) {
@@ -136,7 +148,8 @@ class ScreenshotTest {
                 )
             }
         }
-        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(1_000)
         captureScreenRoboImage("$out/09_waiting_dialog.png")
     }
 
@@ -151,7 +164,8 @@ class ScreenshotTest {
                 )
             }
         }
-        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.mainClock.advanceTimeBy(1_000)
         captureScreenRoboImage("$out/10_edit_dialog.png")
     }
 }

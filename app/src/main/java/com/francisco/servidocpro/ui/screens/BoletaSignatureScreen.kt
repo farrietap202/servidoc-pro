@@ -7,6 +7,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Power
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -106,10 +132,18 @@ fun BoletaSignatureScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        if (isEn) "PDF Service Order & Signature" else "Boleta PDF y Firma Cliente",
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column {
+                        Text(
+                            if (isEn) "PDF order & signature" else "Boleta PDF y firma",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (isEn) "Format: ${state.brand.displayName}" else "Formato: ${state.brand.displayName}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = { viewModel.navigateTo(AppScreen.HOME) }) {
@@ -118,51 +152,73 @@ fun BoletaSignatureScreen(
                             contentDescription = if (isEn) "Back" else "Volver"
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        bottomBar = { PdfBottomBar(state = state, viewModel = viewModel) },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = Ui.ScreenPadding)
+                .padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(Ui.SectionGap)
         ) {
-            SectionCard(title = if (isEn) "Device Brand / Order Format" else "Marca del Equipo / Formato de Boleta") {
-                BrandSegmented(state = state, onSelect = { viewModel.setBrand(it) })
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = if (isEn) "The PDF uses the same text as \"Documentation Ready to Copy\" (including your manual edits)."
-                    else "La boleta PDF usa el mismo texto de \"Documentación Lista para Copiar\" (incluida tu edición manual).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Card(
+                shape = RoundedCornerShape(Ui.CardRadius),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    BrandSegmented(state = state, onSelect = { viewModel.setBrand(it) })
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (isEn) "The PDF uses the same text as \"Documentation ready to copy\", including your edits."
+                            else "La boleta usa el mismo texto de \"Documentación lista para copiar\", incluida tu edición.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
             }
 
-            // Descarga rápida (en blanco / solo firma sin tener que bajar)
-            PdfActionsCard(state = state, viewModel = viewModel)
+            LastPdfCard(state = state, viewModel = viewModel)
 
             if (b.brand == EquipmentBrand.JJ) {
                 JjBoletaForm(state = state, viewModel = viewModel)
             } else {
                 HpLenovoBoletaForm(state = state, viewModel = viewModel)
             }
-
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
     val lang = state.language
     val isEn = lang == AppLanguage.EN
     val b = state.boleta
 
-    SectionCard(title = if (isEn) "NETSER Service Order Data" else "Datos de la Boleta NETSER") {
+    SectionCard(
+        title = if (isEn) "NETSER order data" else "Datos de la boleta NETSER",
+        icon = Icons.Outlined.Badge
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = b.caseId,
@@ -200,9 +256,8 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
         OutlinedTextField(
             value = b.modelName,
             onValueChange = { v -> viewModel.updateBoleta { it.copy(modelName = v) } },
-            label = {
-                Text(if (isEn) "Device Model (e.g. HP EliteBook 840 G8)" else "Modelo del equipo (ej. HP EliteBook 840 G8)")
-            },
+            label = { Text(if (isEn) "Device model" else "Modelo del equipo") },
+            placeholder = { Text("HP EliteBook 840 G8") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -210,7 +265,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
         OutlinedTextField(
             value = b.companyAndContact,
             onValueChange = { v -> viewModel.updateBoleta { it.copy(companyAndContact = v) } },
-            label = { Text(if (isEn) "Company / Contact Person" else "Empresa / Persona de Contacto") },
+            label = { Text(if (isEn) "Company / contact person" else "Empresa / persona de contacto") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -219,7 +274,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
             OutlinedTextField(
                 value = b.startTime,
                 onValueChange = { v -> viewModel.updateBoleta { it.copy(startTime = v) } },
-                label = { Text(if (isEn) "Start Time" else "Hora Inicio") },
+                label = { Text(if (isEn) "Start" else "Inicio") },
                 placeholder = { Text("09:00") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -227,7 +282,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
             OutlinedTextField(
                 value = b.endTime,
                 onValueChange = { v -> viewModel.updateBoleta { it.copy(endTime = v) } },
-                label = { Text(if (isEn) "End Time" else "Hora Fin") },
+                label = { Text(if (isEn) "End" else "Fin") },
                 placeholder = { Text("10:00") },
                 singleLine = true,
                 modifier = Modifier.weight(1f)
@@ -237,20 +292,24 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                 onValueChange = { v -> viewModel.updateBoleta { it.copy(visitNumber = v) } },
                 label = { Text(if (isEn) "Visit" else "Visita") },
                 singleLine = true,
-                modifier = Modifier.weight(0.7f)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(0.8f)
             )
         }
     }
 
     // ==================== CARGADOR ORIGINAL Y CT ====================
-    SectionCard(title = if (isEn) "Original Charger Available" else "Cargador Original Disponible") {
+    SectionCard(
+        title = if (isEn) "Original charger available?" else "¿Cargador original disponible?",
+        icon = Icons.Outlined.Power
+    ) {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             SegmentedButton(
                 selected = b.originalChargerAvailable == true,
                 onClick = { viewModel.updateBoleta { it.copy(originalChargerAvailable = true) } },
                 shape = SegmentedButtonDefaults.itemShape(0, 2)
             ) {
-                Text(if (isEn) "Yes (Available)" else "Sí (Disponible)", fontWeight = FontWeight.Medium)
+                Text(if (isEn) "Yes" else "Sí", fontWeight = FontWeight.Medium)
             }
             SegmentedButton(
                 selected = b.originalChargerAvailable == false,
@@ -271,8 +330,8 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                 OutlinedTextField(
                     value = b.chargerSerial,
                     onValueChange = { v -> viewModel.updateBoleta { it.copy(chargerSerial = v) } },
-                    label = { Text(if (isEn) "Charger CT / Serial" else "CT / Serial del Cargador") },
-                    placeholder = { Text(if (isEn) "Enter CT manually..." else "Ingresa el CT manualmente...") },
+                    label = { Text(if (isEn) "Charger CT / serial" else "CT / serie del cargador") },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -281,61 +340,69 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
     }
 
     // ==================== REVISIÓN FÍSICA ====================
-    SectionCard(title = if (isEn) "Physical Inspection" else "Revisión Física del Equipo") {
+    SectionCard(
+        title = if (isEn) "Physical inspection" else "Revisión física del equipo",
+        subtitle = if (isEn) "Mark what you see; add a detail if needed" else "Marca lo que observes y agrega detalle si hace falta",
+        icon = Icons.Outlined.Visibility
+    ) {
         val phys = b.physicalReview
-        val detailHint = if (isEn) "Details (optional)" else "Detalle (opcional)"
-        PhysicalCheckRow(
-            label = if (isEn) "Scratches" else "Rayas",
-            checked = phys.rayas,
-            note = phys.rayasNote,
-            placeholder = detailHint,
-            onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayas = c)) } },
-            onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayasNote = n)) } }
+        val items = listOf(
+            PhysicalItem(if (isEn) "Scratches" else "Rayas", phys.rayas, phys.rayasNote,
+                { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayas = c)) } },
+                { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(rayasNote = n)) } }),
+            PhysicalItem(if (isEn) "Dents" else "Golpes", phys.golpes, phys.golpesNote,
+                { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpes = c)) } },
+                { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpesNote = n)) } }),
+            PhysicalItem(if (isEn) "Dirt" else "Suciedad", phys.suciedad, phys.suciedadNote,
+                { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedad = c)) } },
+                { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedadNote = n)) } }),
+            PhysicalItem(if (isEn) "Loose / broken" else "Flojo / roto", phys.flojoRoto, phys.flojoRotoNote,
+                { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRoto = c)) } },
+                { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRotoNote = n)) } }),
+            PhysicalItem(if (isEn) "Wear" else "Desgaste", phys.desgaste, phys.desgasteNote,
+                { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgaste = c)) } },
+                { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgasteNote = n)) } }),
+            PhysicalItem(if (isEn) "Other" else "Otros", phys.otros, phys.otrosNote,
+                { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otros = c)) } },
+                { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otrosNote = n)) } })
         )
-        PhysicalCheckRow(
-            label = if (isEn) "Dents" else "Golpes",
-            checked = phys.golpes,
-            note = phys.golpesNote,
-            placeholder = detailHint,
-            onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpes = c)) } },
-            onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(golpesNote = n)) } }
-        )
-        PhysicalCheckRow(
-            label = if (isEn) "Dirt" else "Suciedad",
-            checked = phys.suciedad,
-            note = phys.suciedadNote,
-            placeholder = detailHint,
-            onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedad = c)) } },
-            onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(suciedadNote = n)) } }
-        )
-        PhysicalCheckRow(
-            label = if (isEn) "Loose/Broken" else "Flojo / Roto",
-            checked = phys.flojoRoto,
-            note = phys.flojoRotoNote,
-            placeholder = detailHint,
-            onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRoto = c)) } },
-            onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(flojoRotoNote = n)) } }
-        )
-        PhysicalCheckRow(
-            label = if (isEn) "Wear" else "Desgaste",
-            checked = phys.desgaste,
-            note = phys.desgasteNote,
-            placeholder = detailHint,
-            onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgaste = c)) } },
-            onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(desgasteNote = n)) } }
-        )
-        PhysicalCheckRow(
-            label = if (isEn) "Other" else "Otros",
-            checked = phys.otros,
-            note = phys.otrosNote,
-            placeholder = detailHint,
-            onCheckedChange = { c -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otros = c)) } },
-            onNoteChange = { n -> viewModel.updateBoleta { it.copy(physicalReview = it.physicalReview.copy(otrosNote = n)) } }
-        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.forEach { item ->
+                FilterChip(
+                    selected = item.checked,
+                    onClick = { item.onChecked(!item.checked) },
+                    label = { Text(item.label) },
+                    leadingIcon = if (item.checked) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
+            }
+        }
+        items.filter { it.checked || it.note.isNotBlank() }.forEach { item ->
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = item.note,
+                onValueChange = item.onNote,
+                label = { Text((if (isEn) "Detail: " else "Detalle: ") + item.label.lowercase()) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     // ==================== PARTES ====================
-    SectionCard(title = if (isEn) "Parts on Service Order (${b.parts.size})" else "Partes en Boleta (${b.parts.size})") {
+    SectionCard(
+        title = if (isEn) "Parts on the order" else "Partes en la boleta",
+        icon = Icons.Outlined.Memory,
+        trailing = {
+            StatusPill(
+                text = b.parts.size.toString(),
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    ) {
         if (b.parts.isEmpty()) {
             Text(
                 text = if (isEn) "No physical parts selected." else "Sin componentes físicos seleccionados.",
@@ -344,13 +411,33 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
             )
         } else {
             b.parts.forEachIndexed { idx, part ->
-                Column(
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(Ui.ControlRadius),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
+                        .padding(bottom = 10.dp)
+                ) {
+                Column(
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = (if (isEn) "Part " else "Parte ") + (idx + 1),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            viewModel.updateBoleta { cur ->
+                                cur.copy(parts = cur.parts.filterIndexed { i, _ -> i != idx })
+                            }
+                        }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = if (isEn) "Remove part" else "Quitar parte")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(end = 8.dp)) {
                         OutlinedTextField(
                             value = part.partNumber,
                             onValueChange = { pn ->
@@ -378,10 +465,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                             modifier = Modifier.weight(1.3f)
                         )
                     }
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PartReturnStatus.entries.forEach { st ->
                             FilterChip(
                                 selected = part.status == st,
@@ -397,6 +481,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                         }
                     }
                 }
+                }
             }
         }
         OutlinedButton(
@@ -405,22 +490,27 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                     cur.copy(parts = cur.parts + BoletaPartRow("", "", PartReturnStatus.CONSUMIDA))
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            shape = RoundedCornerShape(Ui.ControlRadius),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(Ui.ButtonHeight)
         ) {
-            Text(if (isEn) "+ Add another part row" else "+ Agregar otra fila de parte")
+            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (isEn) "Add part" else "Agregar parte")
         }
     }
 
     // ==================== RESULTADO ====================
-    SectionCard(title = if (isEn) "Service Result" else "Resultado del Servicio") {
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+    SectionCard(
+        title = if (isEn) "Service result" else "Resultado del servicio",
+        icon = Icons.Outlined.TaskAlt
+    ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = b.outcome == RepairOutcome.COMPLETA,
                 onClick = { viewModel.updateBoleta { it.copy(outcome = RepairOutcome.COMPLETA) } },
-                label = { Text(if (isEn) "Repair Completed" else "Reparación Completa") }
+                label = { Text(if (isEn) "Repair completed" else "Reparación completa") }
             )
             FilterChip(
                 selected = b.outcome == RepairOutcome.INCOMPLETA,
@@ -433,7 +523,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                 label = { Text(if (isEn) "Cancelled" else "Cancelado") }
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = b.documentedInGitlab,
@@ -449,38 +539,36 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
     }
 
     // ==================== FIRMA TÁCTIL Y CALIFICACIÓN ====================
-    SectionCard(title = if (isEn) "Client Signature & Rating" else "Firma del Cliente y Calificación") {
+    SectionCard(
+        title = if (isEn) "Customer signature & rating" else "Firma del cliente y calificación",
+        icon = Icons.Outlined.Draw
+    ) {
         OutlinedTextField(
             value = b.clientFullName,
             onValueChange = { v -> viewModel.updateBoleta { it.copy(clientFullName = v) } },
-            label = { Text(if (isEn) "Client Full Name" else "Nombre y Apellido del Cliente") },
+            label = { Text(if (isEn) "Customer full name" else "Nombre y apellido del cliente") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(Modifier.height(10.dp))
 
-        Text(
-            text = if (isEn) "Service rating (1 to 10): ${b.satisfactionRating}"
-            else "Calificación del servicio (1 al 10): ${b.satisfactionRating}",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            (1..10).forEach { score ->
-                FilterChip(
-                    selected = b.satisfactionRating == score,
-                    onClick = { viewModel.updateBoleta { it.copy(satisfactionRating = score) } },
-                    label = { Text(score.toString(), fontWeight = FontWeight.Bold) }
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (isEn) "Service rating (1–10)" else "Calificación del servicio (1–10)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            StatusPill(
+                text = "${b.satisfactionRating}/10",
+                container = MaterialTheme.colorScheme.primaryContainer,
+                content = MaterialTheme.colorScheme.onPrimaryContainer
+            )
         }
+        Spacer(Modifier.height(8.dp))
+        RatingSelector(rating = b.satisfactionRating, onSelect = { score -> viewModel.updateBoleta { it.copy(satisfactionRating = score) } })
 
         Spacer(Modifier.height(12.dp))
 
@@ -490,14 +578,14 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isEn) "Touchscreen signature" else "Firma en pantalla táctil",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold
+                text = if (isEn) "Customer signature" else "Firma del cliente",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            OutlinedButton(onClick = { viewModel.clearSignature() }) {
+            TextButton(onClick = { viewModel.clearSignature() }, enabled = b.signatureStrokes.isNotEmpty()) {
                 Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(if (isEn) "Clear" else "Limpiar")
+                Text(if (isEn) "Clear" else "Borrar")
             }
         }
 
@@ -512,56 +600,63 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
         )
     }
 
-    SectionCard(title = if (isEn) "PDF Options" else "Opciones del PDF") {
+    SectionCard(
+        title = if (isEn) "PDF options" else "Opciones del PDF",
+        icon = Icons.Outlined.Tune
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = if (isEn) "Add page 2 with the full documentation" else "Agregar hoja 2 con la documentación completa",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEn) "Page 2 with the full documentation" else "Hoja 2 con la documentación completa",
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                Text(
+                    text = if (isEn) "Recommended when the text is long" else "Recomendado si el texto es largo",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             Switch(
                 checked = b.includeFullDocumentationPage,
                 onCheckedChange = { c -> viewModel.updateBoleta { it.copy(includeFullDocumentationPage = c) } }
             )
         }
     }
-
-    // ==================== GENERAR / DESCARGAR / COMPARTIR PDF ====================
-    PdfActionsCard(state = state, viewModel = viewModel)
 }
 
+private class PhysicalItem(
+    val label: String,
+    val checked: Boolean,
+    val note: String,
+    val onChecked: (Boolean) -> Unit,
+    val onNote: (String) -> Unit
+)
+
+/** Calificación 1–10 en una sola fila, sin desplazamiento horizontal. */
 @Composable
-private fun PhysicalCheckRow(
-    label: String,
-    checked: Boolean,
-    note: String,
-    placeholder: String,
-    onCheckedChange: (Boolean) -> Unit,
-    onNoteChange: (String) -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-                modifier = Modifier.width(98.dp)
-            )
-            OutlinedTextField(
-                value = note,
-                onValueChange = onNoteChange,
-                placeholder = { Text(placeholder) },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
+private fun RatingSelector(rating: Int, onSelect: (Int) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        (1..10).forEach { score ->
+            val selected = score == rating
+            Surface(
+                onClick = { onSelect(score) },
+                shape = RoundedCornerShape(10.dp),
+                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = score.toString(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
         }
     }
 }
@@ -664,91 +759,118 @@ private fun SignaturePad(
     }
 }
 
-/** Selector Llena / En blanco / Solo firma + Descargar y Compartir. */
+/** Barra fija inferior: tipo de boleta (Llena / En blanco / Solo firma) + Descargar y Compartir. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PdfActionsCard(state: MainUiState, viewModel: ServiDocViewModel) {
+private fun PdfBottomBar(state: MainUiState, viewModel: ServiDocViewModel) {
     val lang = state.language
     val isEn = lang == AppLanguage.EN
-    SectionCard(title = if (isEn) "PDF Service Order (${state.brand.displayName})" else "Boleta PDF (${state.brand.displayName})") {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            PdfMode.entries.forEachIndexed { idx, mode ->
-                SegmentedButton(
-                    selected = state.pdfMode == mode,
-                    onClick = { viewModel.setPdfMode(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(idx, PdfMode.entries.size)
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 3.dp,
+        shadowElevation = 8.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(horizontal = Ui.ScreenPadding, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                PdfMode.entries.forEachIndexed { idx, mode ->
+                    SegmentedButton(
+                        selected = state.pdfMode == mode,
+                        onClick = { viewModel.setPdfMode(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(idx, PdfMode.entries.size),
+                        icon = {}
+                    ) {
+                        Text(mode.label(lang), maxLines = 1, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { viewModel.generatePdf(share = false) },
+                    enabled = !state.isGeneratingPdf,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(Ui.ButtonHeight),
+                    shape = RoundedCornerShape(Ui.ControlRadius)
                 ) {
-                    Text(mode.label(lang), maxLines = 1)
+                    if (state.isGeneratingPdf) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isEn) "Download" else "Descargar", fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
+                FilledTonalButton(
+                    onClick = { viewModel.generatePdf(share = true) },
+                    enabled = !state.isGeneratingPdf,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(Ui.ButtonHeight),
+                    shape = RoundedCornerShape(Ui.ControlRadius)
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isEn) "Share" else "Compartir", fontWeight = FontWeight.SemiBold, maxLines = 1)
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = when (state.pdfMode) {
-                PdfMode.FILLED -> if (isEn) "With all the information entered and the signatures." else "Con toda la información colocada y las firmas."
-                PdfMode.BLANK -> if (isEn) "Empty form, no data." else "Boleta vacía, sin datos."
-                PdfMode.SIGNATURE_ONLY -> if (isEn) "Empty form with only the signature(s)." else "Boleta vacía solo con la(s) firma(s)."
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = { viewModel.generatePdf(share = false) },
-                enabled = !state.isGeneratingPdf,
-                modifier = Modifier
-                    .weight(1.2f)
-                    .height(52.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                if (state.isGeneratingPdf) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp)
-                } else {
-                    Icon(Icons.Outlined.Download, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (isEn) "Download" else "Descargar", fontWeight = FontWeight.Bold)
-                }
-            }
-            FilledTonalButton(
-                onClick = { viewModel.generatePdf(share = true) },
-                enabled = !state.isGeneratingPdf,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Icon(Icons.Outlined.Share, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(if (isEn) "Share" else "Compartir", fontWeight = FontWeight.SemiBold)
-            }
-        }
-        state.lastGeneratedPdf?.let { pdf ->
-            Spacer(Modifier.height(10.dp))
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    }
+}
+
+/** Último PDF generado: abrir o compartir. */
+@Composable
+private fun LastPdfCard(state: MainUiState, viewModel: ServiDocViewModel) {
+    val isEn = state.language == AppLanguage.EN
+    val pdf = state.lastGeneratedPdf ?: return
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        shape = RoundedCornerShape(Ui.CardRadius),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isEn) "PDF ready: ${pdf.fileName}" else "PDF listo: ${pdf.fileName}",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = if (isEn) "PDF ready" else "PDF listo",
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { viewModel.openLastPdf() }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isEn) "Open" else "Abrir")
-                        }
-                        OutlinedButton(onClick = { viewModel.shareLastPdf() }, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isEn) "Share" else "Compartir")
-                        }
-                    }
+                    Text(
+                        text = pdf.fileName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { viewModel.openLastPdf() },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(Ui.ControlRadius)
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isEn) "Open" else "Abrir")
+                }
+                OutlinedButton(
+                    onClick = { viewModel.shareLastPdf() },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(Ui.ControlRadius)
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isEn) "Share" else "Compartir")
                 }
             }
         }
@@ -775,7 +897,7 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
 }
 
 /** Formulario de la boleta J&J (Netser – HCL J&J LATAM), en el mismo orden que la boleta. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
     val lang = state.language
@@ -784,7 +906,7 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
     val jj = b.jj
     var showEquipment by remember { mutableStateOf(jj.sku.isNotBlank() || jj.serialNumber.isNotBlank()) }
 
-    SectionCard(title = if (isEn) "Header" else "Encabezado") {
+    SectionCard(title = if (isEn) "Header" else "Encabezado", icon = Icons.Outlined.Badge) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             JjField("WO", jj.wo, Modifier.weight(1f)) { v -> viewModel.updateJj { it.copy(wo = v) } }
             JjField("CSO", jj.cso, Modifier.weight(1f)) { v -> viewModel.updateJj { it.copy(cso = v) } }
@@ -795,14 +917,14 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
             JjField("Req. Type", jj.reqType, Modifier.weight(1f)) { v -> viewModel.updateJj { it.copy(reqType = v) } }
             JjField(if (isEn) "Visit" else "Visita", b.visitNumber, Modifier.weight(0.7f)) { v -> viewModel.updateBoleta { it.copy(visitNumber = v) } }
         }
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        FlowRow {
             CheckRow("ITW", jj.itw, { c -> viewModel.updateJj { it.copy(itw = c) } })
             CheckRow("Premium", jj.premium, { c -> viewModel.updateJj { it.copy(premium = c) } })
             CheckRow("Repeat Repair", jj.repeatRepair, { c -> viewModel.updateJj { it.copy(repeatRepair = c) } })
         }
     }
 
-    SectionCard(title = "1.- Customer Information") {
+    SectionCard(title = "Customer Information", number = 1) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             JjField("Customer name", jj.customerName, Modifier.fillMaxWidth()) { v -> viewModel.updateJj { it.copy(customerName = v) } }
             JjField("Contact Person", jj.contactPerson, Modifier.fillMaxWidth()) { v -> viewModel.updateJj { it.copy(contactPerson = v) } }
@@ -815,7 +937,7 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
         }
     }
 
-    SectionCard(title = "2.- Equipment Receiving Status / Reported issue") {
+    SectionCard(title = "Equipment Receiving Status", subtitle = "Reported issue", number = 2) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = jj.reportedIssue,
@@ -825,12 +947,17 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth()
             )
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = { viewModel.applyJjTicket(jj.reportedIssue) },
                 enabled = jj.reportedIssue.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(Ui.ControlRadius),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(Ui.ButtonHeight)
             ) {
-                Text(if (isEn) "Read order and fill customer data" else "Leer orden y llenar datos del cliente")
+                Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (isEn) "Read order and fill customer data" else "Leer orden y llenar datos del cliente", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             JjField("ETA", jj.eta, Modifier.fillMaxWidth()) { v -> viewModel.updateJj { it.copy(eta = v) } }
             CheckRow(
@@ -855,45 +982,44 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
         }
     }
 
-    SectionCard(title = "3.- Diagnostic and repair Info") {
-        Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+    SectionCard(title = "Diagnostic and Repair Info", number = 3) {
+        FlowRow {
             CheckRow("Reported Info Confirm", jj.reportedInfoConfirm, { c -> viewModel.updateJj { it.copy(reportedInfoConfirm = c) } })
             CheckRow("Additional Issue", jj.additionalIssue, { c -> viewModel.updateJj { it.copy(additionalIssue = c) } })
             CheckRow("No Trouble Found", jj.noTroubleFound, { c -> viewModel.updateJj { it.copy(noTroubleFound = c) } })
             CheckRow("CID", jj.cid, { c -> viewModel.updateJj { it.copy(cid = c) } })
         }
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-            shape = RoundedCornerShape(10.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = if (isEn) "Diagnostic, Actions, Solution, Result and Notes are taken from \"Documentation Ready to Copy\". Use \"Edit\" there to change them."
-                else "Diagnostic, Actions, Solution, Result y Notes se toman de \"Documentación Lista para Copiar\". Usa \"Editar\" allí para cambiarlos.",
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(8.dp)
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(if (isEn) "Result" else "Resultado", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        InfoBanner(
+            text = if (isEn) "Diagnostic, Actions, Solution, Result and Notes come from \"Documentation ready to copy\". Use \"Edit\" there to change them."
+            else "Diagnostic, Actions, Solution, Result y Notes salen de \"Documentación lista para copiar\". Usa \"Editar\" allí para cambiarlos.",
+            icon = Icons.Outlined.Info
+        )
+        Spacer(Modifier.height(12.dp))
+        FieldLabel("Result")
         val effective = if (state.docInput.waitingPart.enabled) JjResult.INCOMPLETE_REPAIR else jj.result
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            JjResult.entries.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pair.forEach { r ->
-                        FilterChip(
-                            selected = effective == r,
-                            onClick = { viewModel.updateJj { it.copy(result = r) } },
-                            label = { Text(r.labelEn, style = MaterialTheme.typography.labelSmall) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            JjResult.entries.forEach { r ->
+                FilterChip(
+                    selected = effective == r,
+                    onClick = { viewModel.updateJj { it.copy(result = r) } },
+                    label = { Text(r.labelEn) },
+                    leadingIcon = if (effective == r) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    } else null
+                )
             }
+        }
+        if (state.docInput.waitingPart.enabled) {
+            Text(
+                text = if (isEn) "\"Waiting for part\" is on: result is Incomplete Repair." else "\"Esperando parte\" está activo: el resultado es Incomplete Repair.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary
+            )
         }
     }
 
-    SectionCard(title = if (isEn) "Usage parts" else "Partes (Usage part / code)") {
+    SectionCard(title = "Usage parts", subtitle = if (isEn) "Part and usage code" else "Parte y código de uso", icon = Icons.Outlined.Memory) {
         val lastUsed = jj.usageParts.indexOfLast { !it.isEmpty }
         val visibleCount = maxOf(3, lastUsed + 2).coerceAtMost(jj.usageParts.size)
         jj.usageParts.take(visibleCount).forEachIndexed { idx, part ->
@@ -907,7 +1033,7 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
                     }
                 }
                 if (!part.isEmpty) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         JjUsageStatus.entries.forEach { st ->
                             FilterChip(
                                 selected = part.status == st,
@@ -921,25 +1047,30 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
         }
     }
 
-    SectionCard(title = if (isEn) "Service times" else "Horas del servicio") {
+    SectionCard(title = if (isEn) "Service times" else "Horas del servicio", icon = Icons.Outlined.Schedule) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             JjField("Start Service", jj.startService, Modifier.weight(1f)) { v -> viewModel.updateJj { it.copy(startService = v) } }
             JjField("End of Service", jj.endService, Modifier.weight(1f)) { v -> viewModel.updateJj { it.copy(endService = v) } }
         }
     }
 
-    SectionCard(title = "4. Signatures") {
+    SectionCard(title = "Signatures", number = 4) {
         OutlinedTextField(
             value = b.clientFullName,
             onValueChange = { v -> viewModel.updateBoleta { it.copy(clientFullName = v) } },
             label = { Text(if (isEn) "Customer full name" else "Nombre del cliente") },
             singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Customer Signature", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { viewModel.clearSignature() }) { Text(if (isEn) "Clear" else "Limpiar") }
+            Text("Customer Signature", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = { viewModel.clearSignature() }, enabled = b.signatureStrokes.isNotEmpty()) {
+                Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isEn) "Clear" else "Borrar")
+            }
         }
         SignaturePad(
             strokes = b.signatureStrokes,
@@ -949,14 +1080,18 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("Technician Signature", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text("Technician Signature", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     if (isEn) "Saved for future orders" else "Se guarda para las próximas boletas",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            OutlinedButton(onClick = { viewModel.clearTechSignature() }) { Text(if (isEn) "Clear" else "Limpiar") }
+            TextButton(onClick = { viewModel.clearTechSignature() }, enabled = b.techSignatureStrokes.isNotEmpty()) {
+                Icon(Icons.Outlined.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isEn) "Clear" else "Borrar")
+            }
         }
         SignaturePad(
             strokes = b.techSignatureStrokes,
@@ -964,6 +1099,4 @@ private fun JjBoletaForm(state: MainUiState, viewModel: ServiDocViewModel) {
             onStrokeComplete = { stroke, w, h -> viewModel.addTechSignatureStroke(stroke, w, h) }
         )
     }
-
-    PdfActionsCard(state = state, viewModel = viewModel)
 }

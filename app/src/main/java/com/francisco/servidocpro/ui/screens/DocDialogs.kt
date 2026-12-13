@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HourglassTop
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +40,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,16 +93,17 @@ fun WaitingPartDialog(
                     value = part,
                     onValueChange = { part = it },
                     label = { Text(if (isEn) "Required part" else "Parte requerida") },
+                    placeholder = { Text(if (isEn) "e.g. keyboard" else "ej. teclado") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     quickParts.forEach { comp ->
                         val name = comp.localizedName(language).lowercase()
                         FilterChip(
                             selected = part.equals(name, ignoreCase = true),
                             onClick = { part = name },
-                            label = { Text(comp.localizedShortName(language), style = MaterialTheme.typography.labelSmall) }
+                            label = { Text(comp.localizedShortName(language)) }
                         )
                     }
                 }
@@ -124,12 +125,12 @@ fun WaitingPartDialog(
                         selected = !changed,
                         onClick = { changed = false },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text(if (isEn) "Nothing replaced" else "No se cambió nada") }
+                    ) { Text("No", maxLines = 1) }
                     SegmentedButton(
                         selected = changed,
                         onClick = { changed = true },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text(if (isEn) "Yes, replaced" else "Sí se cambió") }
+                    ) { Text(if (isEn) "Yes" else "Sí", maxLines = 1) }
                 }
                 if (changed) {
                     OutlinedTextField(
@@ -239,22 +240,21 @@ fun EditDocumentationDialog(
                     .fillMaxSize()
                     .padding(padding)
                     .imePadding()
-                    .padding(12.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                InfoBanner(
                     text = if (isEn) {
                         "Change anything you want. Keep the \"• Label:\" lines so the PDF picks up each field."
                     } else {
                         "Cambia lo que quieras. Mantén las líneas \"• Etiqueta:\" para que la boleta PDF tome cada campo."
                     },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    icon = Icons.Outlined.Info
                 )
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, lineHeight = 18.sp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)

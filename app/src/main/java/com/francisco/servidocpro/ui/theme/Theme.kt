@@ -17,15 +17,26 @@ private val LightColors = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFCFF3EE),
     onSecondaryContainer = Color(0xFF00332C),
-    tertiary = Color(0xFF5E35B1),
+    tertiary = Color(0xFF6A3FB5),
     onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFEDE5FA),
+    onTertiaryContainer = Color(0xFF2A0F5C),
+    error = Color(0xFFBA1A1A),
+    errorContainer = Color(0xFFFFDAD6),
+    onErrorContainer = Color(0xFF410002),
     background = Color(0xFFF5F7FA),
     onBackground = Color(0xFF141B24),
     surface = Color.White,
     onSurface = Color(0xFF141B24),
     surfaceVariant = Color(0xFFE9EEF5),
     onSurfaceVariant = Color(0xFF445061),
-    outline = Color(0xFFCBD4E1)
+    outline = Color(0xFFC4CDDA),
+    outlineVariant = Color(0xFFDDE3EC),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF8FAFC),
+    surfaceContainer = Color(0xFFF1F4F8),
+    surfaceContainerHigh = Color(0xFFEBEFF4),
+    surfaceContainerHighest = Color(0xFFE5EAF0)
 )
 
 private val DarkColors = darkColorScheme(
@@ -37,16 +48,32 @@ private val DarkColors = darkColorScheme(
     onSecondary = Color(0xFF003630),
     secondaryContainer = Color(0xFF004D40),
     onSecondaryContainer = Color(0xFFCFF3EE),
-    tertiary = Color(0xFFB39DDB),
-    onTertiary = Color(0xFF281052),
+    tertiary = Color(0xFFC6B1F0),
+    onTertiary = Color(0xFF2A0F5C),
+    tertiaryContainer = Color(0xFF3E2A6B),
+    onTertiaryContainer = Color(0xFFEDE5FA),
     background = Color(0xFF0F141B),
     onBackground = Color(0xFFE7EDF5),
     surface = Color(0xFF161D26),
     onSurface = Color(0xFFE7EDF5),
     surfaceVariant = Color(0xFF212B38),
     onSurfaceVariant = Color(0xFFA9B7C9),
-    outline = Color(0xFF344356)
+    outline = Color(0xFF3C4C61),
+    outlineVariant = Color(0xFF2A3646),
+    surfaceContainerLowest = Color(0xFF0B1016),
+    surfaceContainerLow = Color(0xFF131A22),
+    surfaceContainer = Color(0xFF18202A),
+    surfaceContainerHigh = Color(0xFF1E2731),
+    surfaceContainerHighest = Color(0xFF26303C)
 )
+
+/** true si el tema efectivo es oscuro (considera "Sistema"). */
+@Composable
+fun isAppInDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
 
 @Composable
 fun ServiDocProTheme(

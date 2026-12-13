@@ -756,7 +756,11 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(cloudAiEndpoint = prefs.cloudAiEndpoint) }
     }
 
-    fun checkForUpdates() {
+    /**
+     * Busca una versión nueva del mismo canal (estable o beta). Con [autoInstall] la descarga e
+     * instala en el mismo paso: un solo toque en "Buscar y actualizar".
+     */
+    fun checkForUpdates(autoInstall: Boolean = true) {
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingUpdate = true, updateResult = null) }
             val result = AppUpdater.checkForUpdates(
@@ -765,11 +769,44 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 channel = BuildConfig.UPDATE_CHANNEL
             )
             _uiState.update { it.copy(isCheckingUpdate = false, updateResult = result) }
+            val url = (result as? UpdateCheckResult.Available)?.release?.apkDownloadUrl
+            if (autoInstall && !url.isNullOrBlank()) {
+                downloadAndInstallUpdate(url)
+            }
         }
+    }
+
+    /**
+     * Android pide permiso para instalar apps desde esta app la primera vez. Si falta, abre la
+     * pantalla del sistema para activarlo y devuelve false.
+     */
+    private fun ensureInstallPermission(): Boolean {
+        val app = getApplication<Application>()
+        if (app.packageManager.canRequestPackageInstalls()) return true
+        val lang = _uiState.value.language
+        runCatching {
+            val intent = android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                android.net.Uri.parse("package:${app.packageName}")
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.startActivity(intent)
+        }
+        _uiState.update {
+            it.copy(
+                snackbarMessage = if (lang == AppLanguage.EN) {
+                    "Allow \"Install unknown apps\" for ServiDoc Pro, then tap Update again."
+                } else {
+                    "Activa \"Permitir desde esta fuente\" para ServiDoc Pro y vuelve a tocar Actualizar."
+                }
+            )
+        }
+        return false
     }
 
     fun downloadAndInstallUpdate(apkUrl: String) {
         val lang = _uiState.value.language
+        if (_uiState.value.updateDownloadProgress != null) return
+        if (!ensureInstallPermission()) return
         viewModelScope.launch {
             _uiState.update { it.copy(updateDownloadProgress = 0) }
             val result = AppUpdater.downloadAndInstallApk(

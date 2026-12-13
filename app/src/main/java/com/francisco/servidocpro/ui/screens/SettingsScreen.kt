@@ -1,6 +1,26 @@
 package com.francisco.servidocpro.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,6 +88,9 @@ fun SettingsScreen(
         }
     }
 
+    var showAdvanced by remember { mutableStateOf(false) }
+    val isBeta = BuildConfig.UPDATE_CHANNEL == "beta"
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -79,20 +102,197 @@ fun SettingsScreen(
                             contentDescription = if (isEn) "Back" else "Volver"
                         )
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = Ui.ScreenPadding)
+                .padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(Ui.SectionGap)
         ) {
-            SectionCard(title = if (isEn) "Appearance (Light / Dark Mode)" else "Apariencia (Modo Claro / Oscuro)") {
+            // ==================== ACTUALIZACIONES ====================
+            SectionCard(
+                title = if (isEn) "App updates" else "Actualizaciones",
+                icon = Icons.Outlined.SystemUpdate,
+                trailing = {
+                    StatusPill(
+                        text = if (isBeta) "BETA" else (if (isEn) "Stable" else "Estable"),
+                        container = if (isBeta) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        content = if (isBeta) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+            ) {
+                Text(
+                    text = if (isEn) "Installed version" else "Versión instalada",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = if (isBeta) {
+                        if (isEn) "Beta channel: you receive beta versions only." else "Canal beta: recibes solo versiones beta."
+                    } else {
+                        if (isEn) "Stable channel." else "Canal estable."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = { viewModel.checkForUpdates() },
+                    enabled = !state.isCheckingUpdate && state.updateDownloadProgress == null,
+                    shape = RoundedCornerShape(Ui.ControlRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(Ui.PrimaryButtonHeight)
+                ) {
+                    if (state.isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (isEn) "Checking…" else "Buscando…", fontWeight = FontWeight.Bold)
+                    } else {
+                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (isEn) "Check and update" else "Buscar y actualizar", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(
+                    text = if (isEn) "If there is a new version it downloads and opens the installer automatically."
+                    else "Si hay una versión nueva, se descarga y abre el instalador automáticamente.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+
+                state.updateDownloadProgress?.let { progress ->
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            if (isEn) "Downloading update" else "Descargando actualización",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("$progress%", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                    )
+                }
+
+                state.updateResult?.let { result ->
+                    Spacer(Modifier.height(12.dp))
+                    when (result) {
+                        is UpdateCheckResult.UpToDate -> InfoBanner(
+                            text = if (isEn) "You already have the latest version (v${result.currentVersion})."
+                            else "Ya tienes la última versión (v${result.currentVersion}).",
+                            icon = Icons.Outlined.CheckCircle,
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+
+                        is UpdateCheckResult.Error -> InfoBanner(
+                            text = result.message,
+                            icon = Icons.Outlined.ErrorOutline,
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer
+                        )
+
+                        is UpdateCheckResult.Available -> {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(Ui.ControlRadius),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEn) "New version: ${result.release.versionTag}"
+                                        else "Versión nueva: ${result.release.versionTag}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = result.release.releaseNotes,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier
+                                            .heightIn(max = 220.dp)
+                                            .verticalScroll(rememberScrollState())
+                                    )
+                                    result.release.apkDownloadUrl?.let { url ->
+                                        Button(
+                                            onClick = { viewModel.downloadAndInstallUpdate(url) },
+                                            enabled = state.updateDownloadProgress == null,
+                                            shape = RoundedCornerShape(Ui.ControlRadius),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(if (isEn) "Install again" else "Instalar de nuevo")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ==================== PERFIL ====================
+            SectionCard(title = if (isEn) "Technician profile" else "Perfil del técnico", icon = Icons.Outlined.Person) {
+                OutlinedTextField(
+                    value = techName,
+                    onValueChange = { techName = it },
+                    label = { Text(if (isEn) "Technician full name" else "Nombre completo del técnico") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                FilledTonalButton(
+                    onClick = {
+                        viewModel.updateTechnicianName(techName)
+                        viewModel.showMessage(if (isEn) "Technician name saved" else "Nombre del técnico guardado")
+                    },
+                    enabled = techName.trim() != state.docInput.technicianName.trim(),
+                    shape = RoundedCornerShape(Ui.ControlRadius),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(Ui.ButtonHeight)
+                ) {
+                    Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (isEn) "Save name" else "Guardar nombre")
+                }
+            }
+
+            // ==================== APARIENCIA ====================
+            SectionCard(title = if (isEn) "Appearance" else "Apariencia", icon = Icons.Outlined.Palette) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     ThemeMode.entries.forEachIndexed { idx, mode ->
                         SegmentedButton(
@@ -106,183 +306,71 @@ fun SettingsScreen(
                                     ThemeMode.LIGHT -> if (isEn) "Light" else "Claro"
                                     ThemeMode.DARK -> if (isEn) "Dark" else "Oscuro"
                                 },
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
 
-            SectionCard(title = if (isEn) "Technician Profile" else "Perfil del Técnico") {
-                OutlinedTextField(
-                    value = techName,
-                    onValueChange = { techName = it },
-                    label = { Text(if (isEn) "Technician full name" else "Nombre completo del técnico") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        viewModel.updateTechnicianName(techName)
-                        viewModel.showMessage(if (isEn) "Technician name saved" else "Nombre del técnico guardado")
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (isEn) "Save Name" else "Guardar Nombre")
-                }
-            }
-
-            SectionCard(title = if (isEn) "App Updates" else "Actualizaciones de la Aplicación") {
-                Text(
-                    text = if (isEn) "Installed version: v${BuildConfig.VERSION_NAME} (Android 11+)"
-                    else "Versión instalada: v${BuildConfig.VERSION_NAME} (Android 11+)",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = githubRepo,
-                    onValueChange = {
-                        githubRepo = it
-                        viewModel.updateGithubRepo(it)
-                    },
-                    label = { Text(if (isEn) "GitHub Repository (user/repo)" else "Repositorio GitHub (usuario/repo)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = { viewModel.checkForUpdates() },
-                    enabled = !state.isCheckingUpdate && state.updateDownloadProgress == null,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (state.isCheckingUpdate) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
+            // ==================== AVANZADO ====================
+            SectionCard(
+                title = if (isEn) "Advanced" else "Avanzado",
+                subtitle = if (isEn) "Update repository and cloud AI" else "Repositorio de actualizaciones e IA en la nube",
+                icon = Icons.Outlined.Tune,
+                trailing = {
+                    IconButton(onClick = { showAdvanced = !showAdvanced }) {
+                        Icon(
+                            if (showAdvanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (isEn) "Show advanced" else "Mostrar avanzado"
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isEn) "Checking for updates..." else "Buscando actualizaciones...")
-                    } else {
-                        Icon(Icons.Outlined.SystemUpdate, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (isEn) "Check & Update to Latest Version" else "Buscar y Actualizar a Última Versión")
                     }
                 }
-
-                state.updateDownloadProgress?.let { progress ->
-                    Spacer(Modifier.height(10.dp))
+            ) {
+                AnimatedVisibility(visible = showAdvanced) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Ui.FieldGap)) {
+                        OutlinedTextField(
+                            value = githubRepo,
+                            onValueChange = {
+                                githubRepo = it
+                                viewModel.updateGithubRepo(it)
+                            },
+                            label = { Text(if (isEn) "GitHub repository (user/repo)" else "Repositorio GitHub (usuario/repo)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            text = if (isEn) {
+                                "The app includes a free offline local AI. Optionally connect a free Cloudflare Worker with Workers AI:"
+                            } else {
+                                "La app incluye IA local offline gratuita. Opcionalmente puedes conectar un Cloudflare Worker gratuito con Workers AI:"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = aiEndpoint,
+                            onValueChange = {
+                                aiEndpoint = it
+                                viewModel.updateCloudAiEndpoint(it)
+                            },
+                            label = { Text(if (isEn) "AI Worker URL (https://…)" else "URL del Worker IA (https://…)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                if (!showAdvanced) {
                     Text(
-                        if (isEn) "Downloading update: $progress%" else "Descargando actualización: $progress%",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { progress / 100f },
-                        modifier = Modifier.fillMaxWidth()
+                        text = if (aiEndpoint.isBlank()) (if (isEn) "Cloud AI: off (local AI in use)" else "IA en la nube: desactivada (se usa la IA local)")
+                        else (if (isEn) "Cloud AI: on" else "IA en la nube: activada"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
-                state.updateResult?.let { result ->
-                    Spacer(Modifier.height(10.dp))
-                    when (result) {
-                        is UpdateCheckResult.UpToDate -> {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = if (isEn) "You already have the latest version (v${result.currentVersion})."
-                                    else "Ya tienes la última versión disponible (v${result.currentVersion}).",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        }
-
-                        is UpdateCheckResult.Error -> {
-                            Surface(
-                                color = MaterialTheme.colorScheme.errorContainer,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = result.message,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.padding(10.dp)
-                                )
-                            }
-                        }
-
-                        is UpdateCheckResult.Available -> {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = if (isEn) "New version available: ${result.release.versionTag}"
-                                        else "Nueva versión disponible: ${result.release.versionTag}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    Text(
-                                        text = result.release.releaseNotes,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                    result.release.apkDownloadUrl?.let { url ->
-                                        Button(
-                                            onClick = { viewModel.downloadAndInstallUpdate(url) },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                if (isEn) "Download & Install ${result.release.versionTag}"
-                                                else "Descargar e Instalar ${result.release.versionTag}"
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
-
-            SectionCard(title = if (isEn) "Cloud AI Assistant (Optional / Free)" else "Asistente IA en la Nube (Opcional / Gratis)") {
-                Text(
-                    text = if (isEn) {
-                        "The app includes free offline local AI. Optionally connect a free Cloudflare Worker with Workers AI:"
-                    } else {
-                        "La app incluye IA local offline gratuita. Opcionalmente puedes conectar un Cloudflare Worker gratuito con Workers AI:"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = aiEndpoint,
-                    onValueChange = {
-                        aiEndpoint = it
-                        viewModel.updateCloudAiEndpoint(it)
-                    },
-                    label = { Text(if (isEn) "AI Worker URL (https://...)" else "URL del Worker IA (https://...)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
