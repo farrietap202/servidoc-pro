@@ -2,6 +2,14 @@ name: UI screenshots
 
 on:
   workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths:
+      - 'app/src/main/java/com/francisco/servidocpro/ui/**'
+      - 'app/src/main/java/com/francisco/servidocpro/MainActivity.kt'
+      - 'app/src/main/res/**'
+      - 'app/src/test/java/com/francisco/servidocpro/screenshots/**'
+      - '.github/workflows/ui-screenshots.yml'
 
 permissions:
   contents: write
