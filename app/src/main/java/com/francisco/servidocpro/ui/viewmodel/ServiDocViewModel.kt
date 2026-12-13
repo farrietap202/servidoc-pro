@@ -13,6 +13,8 @@ import com.francisco.servidocpro.data.catalog.FaultCatalog
 import com.francisco.servidocpro.data.generator.AiDocumentationAssistant
 import com.francisco.servidocpro.data.generator.AiSuggestion
 import com.francisco.servidocpro.data.generator.DocumentationGenerator
+import com.francisco.servidocpro.data.generator.DocumentationResolver
+import com.francisco.servidocpro.data.generator.JjTicketParser
 import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.BoletaData
 import com.francisco.servidocpro.data.model.BoletaPartRow
@@ -22,12 +24,19 @@ import com.francisco.servidocpro.data.model.CidState
 import com.francisco.servidocpro.data.model.DocumentationInput
 import com.francisco.servidocpro.data.model.EquipmentBrand
 import com.francisco.servidocpro.data.model.FaultTemplate
+import com.francisco.servidocpro.data.model.JjBoletaData
+import com.francisco.servidocpro.data.model.JjResult
+import com.francisco.servidocpro.data.model.JjUsagePart
+import com.francisco.servidocpro.data.model.JjUsageStatus
 import com.francisco.servidocpro.data.model.LaptopComponent
 import com.francisco.servidocpro.data.model.PartReturnStatus
+import com.francisco.servidocpro.data.model.PdfMode
+import com.francisco.servidocpro.data.model.RemoteHandsWork
 import com.francisco.servidocpro.data.model.RepairOutcome
 import com.francisco.servidocpro.data.model.ServiceType
 import com.francisco.servidocpro.data.model.SignatureStroke
 import com.francisco.servidocpro.data.model.ThemeMode
+import com.francisco.servidocpro.data.model.WaitingPartState
 import com.francisco.servidocpro.data.pdf.BoletaPdfGenerator
 import com.francisco.servidocpro.data.pdf.GeneratedPdfResult
 import com.francisco.servidocpro.data.prefs.AppPreferences
@@ -69,8 +78,19 @@ data class MainUiState(
     val isCheckingUpdate: Boolean = false,
     val updateResult: UpdateCheckResult? = null,
     val updateDownloadProgress: Int? = null,
-    val snackbarMessage: String? = null
-)
+    val snackbarMessage: String? = null,
+    /** Documentación editada manualmente por el técnico (una por formato HP / Lenovo / J&J). */
+    val manualDocTexts: Map<EquipmentBrand, String> = emptyMap(),
+    val aiNotes: String = "",
+    val aiVariant: Int = 0,
+    val pdfMode: PdfMode = PdfMode.FILLED
+) {
+    val brand: EquipmentBrand get() = docInput.brand
+    val isManuallyEdited: Boolean get() = manualDocTexts.containsKey(docInput.brand)
+
+    /** Texto que se muestra, copia, comparte y se refleja en la boleta PDF. */
+    val displayedText: String get() = manualDocTexts[docInput.brand] ?: generatedText
+}
 
 class ServiDocViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -83,16 +103,22 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         val lang = prefs.language
         val defaultFault = FaultCatalog.findFaultById("no_power")
         val defaultComponents = FaultCatalog.getDefaultComponentsFor(defaultFault)
+        val brand = prefs.defaultBrand
         val initialDoc = DocumentationInput(
             language = lang,
             date = LocalDate.now(),
             technicianName = prefs.technicianName,
             serviceType = ServiceType.ONSITE,
             faultTemplate = defaultFault,
-            selectedComponents = defaultComponents
+            selectedComponents = defaultComponents,
+            brand = brand
         )
+        val (techStrokes, techW, techH) = prefs.techSignature
         val initialBoleta = BoletaData(
-            brand = prefs.defaultBrand,
+            brand = brand,
+            techSignatureStrokes = techStrokes,
+            techSignatureCanvasWidth = techW,
+            techSignatureCanvasHeight = techH,
             parts = defaultComponents.map {
                 BoletaPartRow(
                     partNumber = "",
@@ -105,7 +131,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             language = lang,
             themeMode = prefs.themeMode,
             docInput = initialDoc,
-            generatedText = DocumentationGenerator.generate(initialDoc),
+            generatedText = DocumentationGenerator.generate(initialDoc, initialBoleta),
             boleta = initialBoleta,
             githubRepo = prefs.githubRepo,
             cloudAiEndpoint = prefs.cloudAiEndpoint
@@ -130,10 +156,11 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             } else {
                 state.boleta.parts
             }
+            val newBoleta = state.boleta.copy(parts = syncedParts)
             state.copy(
                 docInput = updated,
-                generatedText = DocumentationGenerator.generate(updated),
-                boleta = state.boleta.copy(parts = syncedParts)
+                generatedText = DocumentationGenerator.generate(updated, newBoleta),
+                boleta = newBoleta
             )
         }
     }
@@ -146,7 +173,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             state.copy(
                 language = next,
                 docInput = updatedDoc,
-                generatedText = DocumentationGenerator.generate(updatedDoc),
+                generatedText = DocumentationGenerator.generate(updatedDoc, state.boleta),
                 snackbarMessage = if (next == AppLanguage.EN) "Language switched to English" else "Idioma cambiado a Español"
             )
         }
@@ -194,6 +221,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         updateDoc { cur ->
             cur.copy(
                 cid = cur.cid.copy(enabled = newEnabled),
+                waitingPart = if (newEnabled) WaitingPartState() else cur.waitingPart,
                 selectedComponents = if (newEnabled) emptyList() else FaultCatalog.getDefaultComponentsFor(cur.faultTemplate),
                 customDiagnosis = null,
                 customProcedureSteps = null
@@ -259,6 +287,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         val defaultFault = FaultCatalog.findFaultById("no_power")
         val defaultComps = FaultCatalog.getDefaultComponentsFor(defaultFault)
         _uiState.update { state ->
+            val brand = state.docInput.brand
             val freshDoc = DocumentationInput(
                 language = lang,
                 date = LocalDate.now(),
@@ -266,17 +295,25 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
                 serviceType = ServiceType.ONSITE,
                 faultTemplate = defaultFault,
                 selectedComponents = defaultComps,
-                cid = CidState(enabled = false)
+                cid = CidState(enabled = false),
+                brand = brand
+            )
+            val freshBoleta = BoletaData(
+                brand = brand,
+                parts = defaultComps.map {
+                    BoletaPartRow("", it.defaultPartDescription, PartReturnStatus.CONSUMIDA)
+                },
+                techSignatureStrokes = state.boleta.techSignatureStrokes,
+                techSignatureCanvasWidth = state.boleta.techSignatureCanvasWidth,
+                techSignatureCanvasHeight = state.boleta.techSignatureCanvasHeight
             )
             state.copy(
                 docInput = freshDoc,
-                generatedText = DocumentationGenerator.generate(freshDoc),
-                boleta = BoletaData(
-                    brand = prefs.defaultBrand,
-                    parts = defaultComps.map {
-                        BoletaPartRow("", it.defaultPartDescription, PartReturnStatus.CONSUMIDA)
-                    }
-                ),
+                generatedText = DocumentationGenerator.generate(freshDoc, freshBoleta),
+                boleta = freshBoleta,
+                manualDocTexts = emptyMap(),
+                aiNotes = "",
+                aiVariant = 0,
                 lastAiSuggestion = null,
                 lastGeneratedPdf = null,
                 snackbarMessage = if (lang == AppLanguage.EN) {
@@ -290,7 +327,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
 
     fun copyDocumentationToClipboard(): Boolean {
         val lang = _uiState.value.language
-        val text = _uiState.value.generatedText
+        val text = _uiState.value.displayedText
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText("Documentation", text)
         clipboard.setPrimaryClip(clip)
@@ -300,7 +337,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
 
     fun copyBlankDocumentationToClipboard(): Boolean {
         val lang = _uiState.value.language
-        val text = DocumentationGenerator.blankDocumentationTemplate(lang)
+        val text = DocumentationGenerator.blankDocumentationTemplate(lang, _uiState.value.brand)
         val clipboard = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val clip = ClipData.newPlainText("Blank Documentation", text)
         clipboard.setPrimaryClip(clip)
@@ -334,7 +371,7 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
 
     fun shareDocumentationText() {
         val lang = _uiState.value.language
-        val text = _uiState.value.generatedText
+        val text = _uiState.value.displayedText
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(
@@ -352,9 +389,20 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    fun runAiAssistant(notes: String) {
+    fun updateAiNotes(notes: String) {
+        _uiState.update { it.copy(aiNotes = notes) }
+    }
+
+    /** La IA vuelve a redactar las mismas notas con otras palabras. */
+    fun rewriteWithAiAgain() {
+        val state = _uiState.value
+        runAiAssistant(state.aiNotes, state.aiVariant + 1)
+    }
+
+    fun runAiAssistant(notes: String, variant: Int = 0) {
         val lang = _uiState.value.language
-        if (notes.isBlank()) {
+        val brand = _uiState.value.brand
+        if (notes.isBlank() && brand != EquipmentBrand.JJ) {
             showMessage(
                 if (lang == AppLanguage.EN) "Briefly describe what happened on the device"
                 else "Escribe brevemente qué ocurrió en el equipo"
@@ -362,48 +410,211 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
             return
         }
         viewModelScope.launch {
-            _uiState.update { it.copy(isAiLoading = true) }
+            _uiState.update { it.copy(isAiLoading = true, aiNotes = notes, aiVariant = variant) }
             val suggestion = AiDocumentationAssistant.analyzeSmart(
                 userNotes = notes,
                 lang = lang,
-                cloudAiEndpoint = _uiState.value.cloudAiEndpoint
+                cloudAiEndpoint = _uiState.value.cloudAiEndpoint,
+                brand = brand,
+                variant = variant
             )
-            updateDoc { current ->
-                current.copy(
-                    faultTemplate = suggestion.matchedFault,
-                    selectedComponents = suggestion.matchedComponents,
-                    cid = suggestion.cidState,
-                    customReportTitle = suggestion.customReportTitle,
-                    customFaultDetail = suggestion.customFaultDetail,
-                    customDiagnosis = suggestion.customDiagnosis,
-                    customProcedureSteps = suggestion.customProcedureSteps
-                )
-            }
-            if (suggestion.cidState.enabled) {
-                updateBoleta { it.copy(outcome = RepairOutcome.CANCELADO) }
+            if (brand == EquipmentBrand.JJ) {
+                updateDoc { current ->
+                    current.copy(
+                        remoteHands = suggestion.remoteHands ?: RemoteHandsWork(),
+                        waitingPart = suggestion.waitingPart ?: WaitingPartState()
+                    )
+                }
+                updateBoleta { b ->
+                    val wp = suggestion.waitingPart
+                    b.copy(
+                        jj = b.jj.copy(
+                            result = if (wp != null) JjResult.INCOMPLETE_REPAIR
+                            else if (b.jj.result == JjResult.INCOMPLETE_REPAIR) JjResult.REPAIR_PART_NOT_USED
+                            else b.jj.result
+                        )
+                    )
+                }
+            } else {
+                updateDoc { current ->
+                    current.copy(
+                        faultTemplate = suggestion.matchedFault,
+                        selectedComponents = suggestion.matchedComponents,
+                        cid = suggestion.cidState,
+                        waitingPart = suggestion.waitingPart ?: WaitingPartState(),
+                        customReportTitle = suggestion.customReportTitle,
+                        customFaultDetail = suggestion.customFaultDetail,
+                        customDiagnosis = suggestion.customDiagnosis,
+                        customProcedureSteps = suggestion.customProcedureSteps
+                    )
+                }
+                updateBoleta {
+                    it.copy(
+                        outcome = when {
+                            suggestion.cidState.enabled -> RepairOutcome.CANCELADO
+                            suggestion.waitingPart != null -> RepairOutcome.INCOMPLETA
+                            else -> RepairOutcome.COMPLETA
+                        }
+                    )
+                }
             }
             _uiState.update {
                 it.copy(
                     isAiLoading = false,
                     lastAiSuggestion = suggestion,
+                    // La nueva redacción de la IA reemplaza la edición manual de este formato
+                    manualDocTexts = it.manualDocTexts - brand,
                     snackbarMessage = if (lang == AppLanguage.EN) {
-                        "AI applied: ${suggestion.matchedFault.localizedTitle(lang)}"
+                        "AI wrote the documentation (${brand.displayName})"
                     } else {
-                        "IA aplicada: ${suggestion.matchedFault.localizedTitle(lang)}"
+                        "La IA redactó la documentación (${brand.displayName})"
                     }
                 )
             }
         }
     }
 
-    // ==================== BOLETA Y FIRMA ====================
-    fun updateBoleta(transform: (BoletaData) -> BoletaData) {
-        _uiState.update { it.copy(boleta = transform(it.boleta)) }
+    // ==================== EDICIÓN MANUAL DE LA DOCUMENTACIÓN ====================
+    fun saveManualDocumentation(text: String) {
+        val lang = _uiState.value.language
+        _uiState.update { state ->
+            val brand = state.brand
+            val newMap = if (text.isBlank() || text == state.generatedText) state.manualDocTexts - brand
+            else state.manualDocTexts + (brand to text)
+            state.copy(
+                manualDocTexts = newMap,
+                snackbarMessage = if (lang == AppLanguage.EN) "Documentation updated (also used on the PDF)"
+                else "Documentación actualizada (también se usa en la boleta PDF)"
+            )
+        }
     }
 
+    fun restoreAutomaticDocumentation() {
+        val lang = _uiState.value.language
+        _uiState.update {
+            it.copy(
+                manualDocTexts = it.manualDocTexts - it.brand,
+                snackbarMessage = if (lang == AppLanguage.EN) "Automatic documentation restored" else "Documentación automática restaurada"
+            )
+        }
+    }
+
+    // ==================== ESPERANDO PARTE ====================
+    fun setWaitingPart(wp: WaitingPartState) {
+        val lang = _uiState.value.language
+        val enabled = wp.enabled
+        updateDoc { cur ->
+            cur.copy(
+                waitingPart = wp,
+                cid = if (enabled) cur.cid.copy(enabled = false) else cur.cid
+            )
+        }
+        updateBoleta { b ->
+            b.copy(
+                outcome = if (enabled) RepairOutcome.INCOMPLETA
+                else if (b.outcome == RepairOutcome.INCOMPLETA) RepairOutcome.COMPLETA else b.outcome,
+                jj = b.jj.copy(
+                    result = if (enabled) JjResult.INCOMPLETE_REPAIR
+                    else if (b.jj.result == JjResult.INCOMPLETE_REPAIR) JjResult.REPAIR_PART_NOT_USED else b.jj.result
+                )
+            )
+        }
+        showMessage(
+            when {
+                enabled && lang == AppLanguage.EN -> "Waiting for part: ${wp.requiredPartLabel}"
+                enabled -> "Esperando parte: ${wp.requiredPartLabel}"
+                lang == AppLanguage.EN -> "Waiting for part removed"
+                else -> "Se quitó \"Esperando parte\""
+            }
+        )
+    }
+
+    fun clearWaitingPart() = setWaitingPart(WaitingPartState(enabled = false))
+
+    // ==================== FORMATO / MARCA (HP / LENOVO / J&J) ====================
     fun setBrand(brand: EquipmentBrand) {
         prefs.defaultBrand = brand
-        updateBoleta { it.copy(brand = brand) }
+        _uiState.update { state ->
+            val doc = state.docInput.copy(brand = brand)
+            val b = state.boleta.copy(brand = brand)
+            state.copy(
+                docInput = doc,
+                boleta = b,
+                generatedText = DocumentationGenerator.generate(doc, b),
+                lastAiSuggestion = null,
+                lastGeneratedPdf = null
+            )
+        }
+    }
+
+    // ==================== J&J ====================
+    fun updateJj(transform: (JjBoletaData) -> JjBoletaData) {
+        updateBoleta { it.copy(jj = transform(it.jj)) }
+    }
+
+    /** Pega el texto de la orden J&J y completa automáticamente contacto, email, teléfono y dirección. */
+    fun applyJjTicket(raw: String) {
+        val lang = _uiState.value.language
+        updateJj { JjTicketParser.applyTo(it, raw) }
+        val t = JjTicketParser.parse(raw)
+        if (!t.isEmpty) {
+            showMessage(
+                if (lang == AppLanguage.EN) "Order read: ${listOf(t.ritm, t.task).filter { it.isNotBlank() }.joinToString(" / ")}"
+                else "Orden leída: ${listOf(t.ritm, t.task).filter { it.isNotBlank() }.joinToString(" / ")}"
+            )
+        }
+    }
+
+    fun updateJjUsagePart(index: Int, part: JjUsagePart) {
+        updateJj { jj ->
+            val list = jj.usageParts.toMutableList()
+            while (list.size <= index) list.add(JjUsagePart())
+            list[index] = part
+            val anyUsed = list.any { !it.isEmpty && it.status == JjUsageStatus.USED_PART }
+            jj.copy(
+                usageParts = list,
+                result = when {
+                    jj.result == JjResult.INCOMPLETE_REPAIR -> jj.result
+                    anyUsed -> JjResult.REPAIR_PART_USED
+                    jj.result == JjResult.REPAIR_PART_USED -> JjResult.REPAIR_PART_NOT_USED
+                    else -> jj.result
+                }
+            )
+        }
+    }
+
+    // ==================== BOLETA Y FIRMA ====================
+    fun updateBoleta(transform: (BoletaData) -> BoletaData) {
+        _uiState.update { state ->
+            val b = transform(state.boleta)
+            state.copy(
+                boleta = b,
+                generatedText = if (state.docInput.brand == EquipmentBrand.JJ) {
+                    DocumentationGenerator.generate(state.docInput, b)
+                } else state.generatedText
+            )
+        }
+    }
+
+    fun setPdfMode(mode: PdfMode) {
+        _uiState.update { it.copy(pdfMode = mode) }
+    }
+
+    fun addTechSignatureStroke(stroke: SignatureStroke, canvasW: Float, canvasH: Float) {
+        updateBoleta {
+            it.copy(
+                techSignatureStrokes = it.techSignatureStrokes + stroke,
+                techSignatureCanvasWidth = canvasW,
+                techSignatureCanvasHeight = canvasH
+            )
+        }
+        val b = _uiState.value.boleta
+        prefs.techSignature = Triple(b.techSignatureStrokes, b.techSignatureCanvasWidth, b.techSignatureCanvasHeight)
+    }
+
+    fun clearTechSignature() {
+        updateBoleta { it.copy(techSignatureStrokes = emptyList()) }
+        prefs.techSignature = Triple(emptyList(), 1f, 1f)
     }
 
     fun addSignatureStroke(stroke: SignatureStroke, canvasW: Float, canvasH: Float) {
@@ -420,28 +631,41 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         updateBoleta { it.copy(signatureStrokes = emptyList()) }
     }
 
-    fun generateAndSavePdf() {
+    /**
+     * Genera la boleta PDF en el modo seleccionado (llena / en blanco / solo firma), la guarda en
+     * Descargas/ServiDocPro y opcionalmente la comparte. Usa exactamente la documentación mostrada
+     * (incluida la edición manual), así el PDF refleja lo mismo que se copia.
+     */
+    fun generatePdf(mode: PdfMode = _uiState.value.pdfMode, share: Boolean = false) {
         val lang = _uiState.value.language
         viewModelScope.launch {
             _uiState.update { it.copy(isGeneratingPdf = true) }
             try {
                 val state = _uiState.value
+                val fields = DocumentationResolver.resolve(
+                    state.docInput,
+                    state.boleta,
+                    state.manualDocTexts[state.brand]
+                )
                 val result = BoletaPdfGenerator.generateBoletaPdf(
                     context = getApplication(),
                     docInput = state.docInput,
-                    boleta = state.boleta
+                    boleta = state.boleta,
+                    fields = fields,
+                    mode = mode
                 )
                 _uiState.update {
                     it.copy(
                         isGeneratingPdf = false,
                         lastGeneratedPdf = result,
-                        snackbarMessage = if (lang == AppLanguage.EN) {
+                        snackbarMessage = if (share) null else if (lang == AppLanguage.EN) {
                             "PDF saved to Downloads/ServiDocPro/${result.fileName}"
                         } else {
-                            "PDF generado y guardado en Descargas/ServiDocPro/${result.fileName}"
+                            "PDF guardado en Descargas/ServiDocPro/${result.fileName}"
                         }
                     )
                 }
+                if (share) sharePdfFile(result)
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -453,57 +677,11 @@ class ServiDocViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun generateAndSharePdf() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isGeneratingPdf = true) }
-            try {
-                val state = _uiState.value
-                val result = BoletaPdfGenerator.generateBoletaPdf(
-                    context = getApplication(),
-                    docInput = state.docInput,
-                    boleta = state.boleta
-                )
-                _uiState.update {
-                    it.copy(
-                        isGeneratingPdf = false,
-                        lastGeneratedPdf = result
-                    )
-                }
-                sharePdfFile(result)
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isGeneratingPdf = false,
-                        snackbarMessage = "Error PDF: ${e.localizedMessage ?: "retry"}"
-                    )
-                }
-            }
-        }
-    }
+    fun generateAndSavePdf() = generatePdf(share = false)
 
-    fun generateAndShareBlankPdf() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isGeneratingPdf = true) }
-            try {
-                val state = _uiState.value
-                val result = BoletaPdfGenerator.generateBoletaPdf(
-                    context = getApplication(),
-                    docInput = state.docInput,
-                    boleta = state.boleta,
-                    blankTemplate = true
-                )
-                _uiState.update { it.copy(isGeneratingPdf = false) }
-                sharePdfFile(result)
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isGeneratingPdf = false,
-                        snackbarMessage = "Error PDF: ${e.localizedMessage ?: "retry"}"
-                    )
-                }
-            }
-        }
-    }
+    fun generateAndSharePdf() = generatePdf(share = true)
+
+    fun generateAndShareBlankPdf() = generatePdf(mode = PdfMode.BLANK, share = true)
 
     fun shareLastPdf() {
         val pdf = _uiState.value.lastGeneratedPdf ?: return

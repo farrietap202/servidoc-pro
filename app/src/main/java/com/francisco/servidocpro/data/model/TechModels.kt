@@ -25,11 +25,68 @@ enum class EquipmentBrand(
     val boletaTitleEn: String
 ) {
     HP("HP", "ORDEN DE SERVICIO – HP COMERCIAL", "SERVICE ORDER – HP COMMERCIAL"),
-    LENOVO("Lenovo", "ORDEN DE SERVICIO – LENOVO COMERCIAL", "SERVICE ORDER – LENOVO COMMERCIAL");
+    LENOVO("Lenovo", "ORDEN DE SERVICIO – LENOVO COMERCIAL", "SERVICE ORDER – LENOVO COMMERCIAL"),
+    JJ("J&J", "MANOS REMOTAS – HCL J&J LATAM", "REMOTE HANDS – HCL J&J LATAM");
 
     fun boletaTitle(lang: AppLanguage): String =
         if (lang == AppLanguage.EN) boletaTitleEn else boletaTitleEs
+
+    /** HP y Lenovo son soporte técnico de equipos; J&J es un servicio de manos remotas (FSO). */
+    val isRemoteHands: Boolean get() = this == JJ
+
+    /** Solo HP incluye la sección de escalada al Centro de Expertos Autorizado (CEA). */
+    val includesCea: Boolean get() = this == HP
+
+    /** Nombre seguro para archivos (sin el símbolo &). */
+    val fileTag: String get() = if (this == JJ) "JJ" else displayName
 }
+
+/** Modo de descarga de la boleta PDF. */
+enum class PdfMode(val labelEs: String, val labelEn: String) {
+    FILLED("Llena", "Filled"),
+    BLANK("En blanco", "Blank"),
+    SIGNATURE_ONLY("Solo firma", "Signature only");
+
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else labelEs
+}
+
+/** ¿Las partes que llevó el técnico serán necesarias en la siguiente visita? */
+enum class CarriedPartsNextVisit(val labelEs: String, val labelEn: String) {
+    NEEDED("Sí, serán necesarias", "Yes, they will be needed"),
+    NOT_NEEDED("No serán necesarias", "No, they will not be needed"),
+    NONE_CARRIED("No llevé partes", "No parts carried");
+
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else labelEs
+}
+
+/** Estado "Esperando parte": la reparación queda incompleta a la espera de una parte. */
+data class WaitingPartState(
+    val enabled: Boolean = false,
+    val requiredPart: String = "",
+    val requiredPartNumber: String = "",
+    val somethingChanged: Boolean = false,
+    val changedDetail: String = "",
+    val carriedParts: CarriedPartsNextVisit = CarriedPartsNextVisit.NONE_CARRIED,
+    val carriedPartsDetail: String = ""
+) {
+    val requiredPartLabel: String
+        get() = buildString {
+            append(requiredPart.trim())
+            if (requiredPartNumber.isNotBlank()) {
+                if (isNotEmpty()) append(" ")
+                append("(P/N ${requiredPartNumber.trim()})")
+            }
+        }
+}
+
+/** Contenido de la documentación de manos remotas J&J (estructurado como la boleta J&J). */
+data class RemoteHandsWork(
+    val diagnostic: String? = null,
+    val actions: List<String>? = null,
+    val solution: String? = null,
+    val result: String? = null,
+    val notes: String? = null
+)
 
 enum class ThemeMode(val label: String) {
     SYSTEM("Automático (Sistema)"),
@@ -186,7 +243,10 @@ data class DocumentationInput(
     val customDiagnosis: String? = null,
     val customProcedureSteps: List<String>? = null,
     val clientConfirmation: String? = null,
-    val cea: CeaEscalation = CeaEscalation()
+    val cea: CeaEscalation = CeaEscalation(),
+    val brand: EquipmentBrand = EquipmentBrand.HP,
+    val waitingPart: WaitingPartState = WaitingPartState(),
+    val remoteHands: RemoteHandsWork = RemoteHandsWork()
 ) {
     companion object {
         const val DEFAULT_CLIENT_CONFIRMATION_ES =
@@ -230,6 +290,68 @@ data class PhysicalReview(
     val otros: Boolean = false,
     val otrosNote: String = ""
 )
+
+/** Resultado marcado en la boleta J&J (sección 3). */
+enum class JjResult(val labelEn: String, val labelEs: String) {
+    REPAIR_PART_USED("Repair (Part Used)", "Reparación (con parte)"),
+    REPAIR_PART_NOT_USED("Repair (Part No Used)", "Reparación (sin parte)"),
+    INCOMPLETE_REPAIR("Incomplete Repair", "Reparación incompleta"),
+    REJECTED_WARRANTY("Rejected Warranty", "Garantía rechazada"),
+    ADMIN_ESCALATION("Admin Escalation", "Escalamiento administrativo"),
+    TECHNICAL_ESCALATION("Technical Escalation", "Escalamiento técnico");
+
+    fun label(lang: AppLanguage): String = if (lang == AppLanguage.EN) labelEn else labelEs
+}
+
+enum class JjUsageStatus(val labelEn: String) {
+    NO_USE("No Use"),
+    USED_PART("Used Part"),
+    DOA("DOA")
+}
+
+data class JjUsagePart(
+    val part: String = "",
+    val code: String = "",
+    val status: JjUsageStatus = JjUsageStatus.NO_USE
+) {
+    val isEmpty: Boolean get() = part.isBlank() && code.isBlank()
+}
+
+/** Datos propios de la boleta J&J (Netser – HCL J&J LATAM). */
+data class JjBoletaData(
+    val itw: Boolean = false,
+    val premium: Boolean = false,
+    val repeatRepair: Boolean = false,
+    val serviceType: String = "Onsite",
+    val wo: String = "",
+    val cso: String = "",
+    val reqType: String = "",
+    val customerName: String = "HCL J&J LATAM",
+    val contactPerson: String = "",
+    val companyName: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val email: String = "",
+    val sku: String = "",
+    val description: String = "",
+    val serialNumber: String = "",
+    val receptionDate: String = "",
+    val receptionVia: String = "",
+    val chargerCt: String = "",
+    val reportedIssue: String = "",
+    val eta: String = "",
+    val reportedInfoConfirm: Boolean = true,
+    val additionalIssue: Boolean = false,
+    val noTroubleFound: Boolean = false,
+    val cid: Boolean = false,
+    val result: JjResult = JjResult.REPAIR_PART_NOT_USED,
+    val usageParts: List<JjUsagePart> = List(6) { JjUsagePart() },
+    val startService: String = "",
+    val endService: String = ""
+) {
+    val ritm: String get() = Regex("RITM\\d{6,}").find(reportedIssue)?.value.orEmpty()
+    val task: String get() = Regex("TASK\\d{6,}").find(reportedIssue)?.value.orEmpty()
+}
 
 enum class RepairOutcome {
     COMPLETA,
@@ -282,5 +404,10 @@ data class BoletaData(
     val satisfactionRating: Int = 10,
     val signatureStrokes: List<SignatureStroke> = emptyList(),
     val signatureCanvasWidth: Float = 1f,
-    val signatureCanvasHeight: Float = 1f
+    val signatureCanvasHeight: Float = 1f,
+    val techSignatureStrokes: List<SignatureStroke> = emptyList(),
+    val techSignatureCanvasWidth: Float = 1f,
+    val techSignatureCanvasHeight: Float = 1f,
+    val includeFullDocumentationPage: Boolean = true,
+    val jj: JjBoletaData = JjBoletaData()
 )

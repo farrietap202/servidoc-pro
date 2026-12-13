@@ -3,6 +3,7 @@ package com.francisco.servidocpro.data.prefs
 import android.content.Context
 import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.EquipmentBrand
+import com.francisco.servidocpro.data.model.SignatureStroke
 import com.francisco.servidocpro.data.model.ThemeMode
 
 class AppPreferences(context: Context) {
@@ -42,7 +43,38 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_CLOUD_AI, "") ?: ""
         set(value) = prefs.edit().putString(KEY_CLOUD_AI, value.trim()).apply()
 
+    /** Firma del técnico guardada (se reutiliza en todas las boletas J&J). */
+    var techSignature: Triple<List<SignatureStroke>, Float, Float>
+        get() = decodeSignature(prefs.getString(KEY_TECH_SIGNATURE, "") ?: "")
+        set(value) = prefs.edit().putString(KEY_TECH_SIGNATURE, encodeSignature(value.first, value.second, value.third)).apply()
+
     companion object {
+        fun encodeSignature(strokes: List<SignatureStroke>, w: Float, h: Float): String {
+            if (strokes.isEmpty()) return ""
+            return "$w,$h#" + strokes.joinToString("|") { s ->
+                s.points.joinToString(";") { "${it.first.toInt()},${it.second.toInt()}" }
+            }
+        }
+
+        fun decodeSignature(raw: String): Triple<List<SignatureStroke>, Float, Float> {
+            if (raw.isBlank() || !raw.contains("#")) return Triple(emptyList(), 1f, 1f)
+            return try {
+                val (size, body) = raw.split("#", limit = 2)
+                val (w, h) = size.split(",").map { it.toFloat() }
+                val strokes = body.split("|").mapNotNull { part ->
+                    val pts = part.split(";").mapNotNull { p ->
+                        val xy = p.split(",")
+                        if (xy.size == 2) (xy[0].toFloatOrNull() ?: return@mapNotNull null) to (xy[1].toFloatOrNull() ?: return@mapNotNull null) else null
+                    }
+                    if (pts.size >= 2) SignatureStroke(pts) else null
+                }
+                Triple(strokes, w, h)
+            } catch (_: Exception) {
+                Triple(emptyList(), 1f, 1f)
+            }
+        }
+
+
         const val DEFAULT_TECHNICIAN = "Francisco Arrieta Parajeles"
         const val DEFAULT_GITHUB_REPO = "farrietap202/servidoc-pro"
 
@@ -52,5 +84,6 @@ class AppPreferences(context: Context) {
         private const val KEY_BRAND = "default_brand"
         private const val KEY_GITHUB_REPO = "github_repo"
         private const val KEY_CLOUD_AI = "cloud_ai_endpoint"
+        private const val KEY_TECH_SIGNATURE = "tech_signature"
     }
 }

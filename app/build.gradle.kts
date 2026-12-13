@@ -12,8 +12,8 @@ android {
         applicationId = "com.francisco.servidocpro"
         minSdk = 30 // Android 11+
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.7"
+        versionCode = 9
+        versionName = "1.0.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -26,9 +26,9 @@ android {
             val keystoreFile = file("../keystore/servidocpro-release.jks")
             if (keystoreFile.exists()) {
                 storeFile = keystoreFile
-                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: "ServiDocPro2026!"
-                keyAlias = System.getenv("KEY_ALIAS") ?: "servidocpro"
-                keyPassword = System.getenv("KEY_PASSWORD") ?: "ServiDocPro2026!"
+                storePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() } ?: "ServiDocPro2026!"
+                keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "servidocpro"
+                keyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: "ServiDocPro2026!"
             }
         }
     }

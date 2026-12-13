@@ -16,12 +16,15 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.francisco.servidocpro.R
 import com.francisco.servidocpro.data.generator.DocumentationGenerator
+import com.francisco.servidocpro.data.generator.ResolvedDocFields
 import com.francisco.servidocpro.data.model.AppLanguage
 import com.francisco.servidocpro.data.model.BoletaData
 import com.francisco.servidocpro.data.model.BoletaPartRow
 import com.francisco.servidocpro.data.model.DocumentationInput
 import com.francisco.servidocpro.data.model.EquipmentBrand
 import com.francisco.servidocpro.data.model.PartReturnStatus
+import com.francisco.servidocpro.data.model.PdfMode
+import com.francisco.servidocpro.data.model.SignatureStroke
 import com.francisco.servidocpro.data.model.RepairOutcome
 import com.francisco.servidocpro.data.model.ServiceType
 import java.io.File
@@ -37,6 +40,10 @@ data class GeneratedPdfResult(
 /**
  * Genera el PDF vectorial bilingüe (ES/EN) réplica fiel de la Boleta NETSER
  * con logos oficiales reales (NETSER + HP/Lenovo) y firma táctil del cliente.
+ * Para J&J dibuja la boleta Netser – HCL J&J LATAM (ver [JjBoletaPdfRenderer]).
+ *
+ * Modos: [PdfMode.FILLED] (llena con la documentación), [PdfMode.BLANK] (en blanco) y
+ * [PdfMode.SIGNATURE_ONLY] (en blanco, solo con las firmas).
  */
 object BoletaPdfGenerator {
 
@@ -52,25 +59,36 @@ object BoletaPdfGenerator {
         context: Context,
         docInput: DocumentationInput,
         boleta: BoletaData,
-        blankTemplate: Boolean = false
+        fields: ResolvedDocFields,
+        mode: PdfMode = PdfMode.FILLED
     ): GeneratedPdfResult {
         val pdfDocument = PdfDocument()
-        val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
-        val page = pdfDocument.startPage(pageInfo)
 
-        drawBoletaPage(context, page.canvas, docInput, boleta, blankTemplate)
-
-        pdfDocument.finishPage(page)
-
-        val dateStamp = docInput.date.format(fileDateFormatter)
-        val fileName = if (blankTemplate) {
-            val prefix = if (docInput.language == AppLanguage.EN) "BlankServiceOrder" else "BoletaEnLimpio"
-            "${prefix}_${boleta.brand.displayName}.pdf"
+        if (boleta.brand == EquipmentBrand.JJ) {
+            JjBoletaPdfRenderer.draw(context, pdfDocument, docInput, boleta, fields, mode)
         } else {
-            val safeCase = boleta.caseId.ifBlank { boleta.workOrder.ifBlank { "Service" } }
-                .replace(Regex("[^a-zA-Z0-9_-]"), "")
-            val prefix = if (docInput.language == AppLanguage.EN) "ServiceOrder" else "Boleta"
-            "${prefix}_${boleta.brand.displayName}_${safeCase}_$dateStamp.pdf"
+            val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, 1).create()
+            val page = pdfDocument.startPage(pageInfo)
+            drawBoletaPage(context, page.canvas, docInput, boleta, fields, mode)
+            pdfDocument.finishPage(page)
+            if (mode == PdfMode.FILLED && boleta.includeFullDocumentationPage) {
+                drawDocumentationPages(context, pdfDocument, docInput, boleta, fields.fullText, startPage = 2)
+            }
+        }
+
+        val isEn = docInput.language == AppLanguage.EN
+        val dateStamp = docInput.date.format(fileDateFormatter)
+        val caseRef = if (boleta.brand == EquipmentBrand.JJ) {
+            boleta.jj.wo.ifBlank { boleta.jj.cso }
+        } else {
+            boleta.caseId.ifBlank { boleta.workOrder }
+        }
+        val safeCase = caseRef.ifBlank { "Service" }.replace(Regex("[^a-zA-Z0-9_-]"), "")
+        val tag = boleta.brand.fileTag
+        val fileName = when (mode) {
+            PdfMode.BLANK -> "${if (isEn) "BlankServiceOrder" else "BoletaEnLimpio"}_$tag.pdf"
+            PdfMode.SIGNATURE_ONLY -> "${if (isEn) "SignedBlankOrder" else "BoletaSoloFirma"}_${tag}_${safeCase}_$dateStamp.pdf"
+            PdfMode.FILLED -> "${if (isEn) "ServiceOrder" else "Boleta"}_${tag}_${safeCase}_$dateStamp.pdf"
         }
 
         val pdfDir = File(context.cacheDir, "pdfs").apply { mkdirs() }
@@ -87,6 +105,141 @@ object BoletaPdfGenerator {
             cacheFile = cacheFile,
             downloadsUri = downloadsUri
         )
+    }
+
+    /** Hoja(s) adicionales con la documentación técnica completa, idéntica a la que se copia. */
+    private fun drawDocumentationPages(
+        context: Context,
+        pdf: PdfDocument,
+        doc: DocumentationInput,
+        b: BoletaData,
+        text: String,
+        startPage: Int
+    ) {
+        val isEn = doc.language == AppLanguage.EN
+        val pBody = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(18, 35, 72)
+            textSize = 8.6f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+        val pTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 10.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val pBar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(218, 220, 224); style = Paint.Style.FILL }
+        val pBold = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 8.5f
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val lineH = 12f
+        val bottom = PAGE_HEIGHT - 40f
+
+        // Se divide cada línea respetando sangrías de listas
+        val wrapped = mutableListOf<Pair<Float, String>>()
+        text.lines().forEach { raw ->
+            if (raw.isBlank()) {
+                wrapped.add(0f to "")
+            } else {
+                val indent = raw.takeWhile { it == ' ' }.length * 3.2f
+                val hanging = if (raw.trimStart().startsWith("•")) 8f else if (Regex("^\\s*(\\d+\\.|-)\\s").containsMatchIn(raw)) 12f else 0f
+                wrapLine(raw.trim(), MARGIN_R - MARGIN_L - indent - hanging, pBody).forEachIndexed { i, line ->
+                    wrapped.add((indent + if (i == 0) 0f else hanging) to line)
+                }
+            }
+        }
+
+        var pageNumber = startPage
+        var index = 0
+        while (index < wrapped.size) {
+            val page = pdf.startPage(PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, pageNumber).create())
+            val canvas = page.canvas
+            canvas.drawColor(Color.WHITE)
+            drawNetserLogo(context, canvas, MARGIN_L, 24f)
+            drawBrandLogoRight(context, canvas, b.brand, MARGIN_R, 22f)
+            canvas.drawText(
+                if (isEn) "TECHNICAL SERVICE DOCUMENTATION" else "DOCUMENTACIÓN TÉCNICA DEL SERVICIO",
+                PAGE_WIDTH / 2f, 66f, pTitle
+            )
+            var y = 82f
+            canvas.drawRect(MARGIN_L, y, MARGIN_R, y + 14f, pBar)
+            val ref = listOf(
+                if (b.caseId.isNotBlank()) "Case ID: ${b.caseId}" else "",
+                if (b.workOrder.isNotBlank()) "WO: ${b.workOrder}" else "",
+                if (b.serialNumber.isNotBlank()) "Serial: ${b.serialNumber}" else ""
+            ).filter { it.isNotBlank() }.joinToString("   |   ")
+            canvas.drawText(ref.ifBlank { b.brand.boletaTitle(doc.language) }, MARGIN_L + 4f, y + 10.5f, pBold)
+            y += 30f
+            while (index < wrapped.size && y < bottom) {
+                val (dx, line) = wrapped[index]
+                if (line.isNotEmpty()) canvas.drawText(line, MARGIN_L + dx, y, pBody)
+                y += if (line.isEmpty()) lineH * 0.6f else lineH
+                index++
+            }
+            pdf.finishPage(page)
+            pageNumber++
+        }
+    }
+
+    internal fun wrapLine(text: String, maxWidth: Float, paint: Paint): List<String> {
+        val words = text.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val lines = mutableListOf<String>()
+        var current = ""
+        for (word in words) {
+            val candidate = if (current.isEmpty()) word else "$current $word"
+            if (paint.measureText(candidate) <= maxWidth || current.isEmpty()) {
+                current = candidate
+            } else {
+                lines.add(current)
+                current = word
+            }
+        }
+        if (current.isNotEmpty()) lines.add(current)
+        return lines
+    }
+
+    /** Dibuja trazos de firma ajustados (centrados y escalados) dentro de [box]. */
+    internal fun drawSignature(
+        canvas: Canvas,
+        strokes: List<SignatureStroke>,
+        srcW: Float,
+        srcH: Float,
+        box: RectF
+    ) {
+        if (strokes.isEmpty() || srcW <= 0f || srcH <= 0f) return
+        val sigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(15, 32, 80)
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        // Se recorta al área realmente firmada para aprovechar el espacio
+        val xs = strokes.flatMap { s -> s.points.map { it.first } }
+        val ys = strokes.flatMap { s -> s.points.map { it.second } }
+        val minX = (xs.minOrNull() ?: 0f).coerceAtLeast(0f)
+        val maxX = (xs.maxOrNull() ?: srcW).coerceAtMost(srcW)
+        val minY = (ys.minOrNull() ?: 0f).coerceAtLeast(0f)
+        val maxY = (ys.maxOrNull() ?: srcH).coerceAtMost(srcH)
+        val w = (maxX - minX).coerceAtLeast(1f)
+        val h = (maxY - minY).coerceAtLeast(1f)
+        val scale = minOf(box.width() / w, box.height() / h)
+        val offsetX = box.left + (box.width() - w * scale) / 2f
+        val offsetY = box.top + (box.height() - h * scale) / 2f
+        strokes.forEach { stroke ->
+            if (stroke.points.size >= 2) {
+                val path = Path()
+                val first = stroke.points.first()
+                path.moveTo(offsetX + (first.first - minX) * scale, offsetY + (first.second - minY) * scale)
+                for (idx in 1 until stroke.points.size) {
+                    val pt = stroke.points[idx]
+                    path.lineTo(offsetX + (pt.first - minX) * scale, offsetY + (pt.second - minY) * scale)
+                }
+                canvas.drawPath(path, sigPaint)
+            }
+        }
     }
 
     private fun saveToDownloads(context: Context, sourceFile: File, fileName: String): Uri? {
@@ -114,8 +267,10 @@ object BoletaPdfGenerator {
         canvas: Canvas,
         doc: DocumentationInput,
         b: BoletaData,
-        blank: Boolean = false
+        fields: ResolvedDocFields,
+        mode: PdfMode
     ) {
+        val blank = mode != PdfMode.FILLED
         val lang = doc.language
         val isEn = lang == AppLanguage.EN
         canvas.drawColor(Color.WHITE)
@@ -206,8 +361,7 @@ object BoletaPdfGenerator {
 
         y += 26f
         val leftStartY = y
-        val faultReportText = doc.customReportTitle?.takeIf { it.isNotBlank() }
-            ?: doc.faultTemplate.localizedReportTitle(lang)
+        val faultReportText = fields.reportTitle
 
         canvas.drawText("Serial: ", MARGIN_L, y, pBold)
         if (!blank) canvas.drawText(b.serialNumber.take(24), MARGIN_L + 33f, y, pHand)
@@ -285,11 +439,7 @@ object BoletaPdfGenerator {
         if (!blank) canvas.drawText(b.manualVersion.take(12), 514f, y - 1f, pHand)
 
         y += 19f
-        val testsText = b.testsPerformed.ifBlank {
-            doc.customDiagnosis?.takeIf { it.isNotBlank() }
-                ?: if (doc.cid.enabled) DocumentationGenerator.buildCidDiagnosis(doc)
-                else doc.faultTemplate.localizedDiagnosis(lang)
-        }
+        val testsText = b.testsPerformed.ifBlank { fields.diagnosis }
         canvas.drawText(if (isEn) "Tests Performed:" else "Pruebas Realizadas:", MARGIN_L, y, pBold)
         canvas.drawLine(MARGIN_L + 88f, y + 2f, 386f, y + 2f, pLine)
         canvas.drawLine(MARGIN_L, y + 18f, 386f, y + 18f, pLine)
@@ -355,6 +505,7 @@ object BoletaPdfGenerator {
         val effectiveParts: List<BoletaPartRow> = when {
             blank -> emptyList()
             doc.cid.enabled -> emptyList()
+            doc.waitingPart.enabled && !doc.waitingPart.somethingChanged && b.parts.all { it.partNumber.isBlank() } -> emptyList()
             b.parts.isNotEmpty() -> b.parts
             else -> doc.selectedComponents.map {
                 BoletaPartRow(
@@ -446,9 +597,10 @@ object BoletaPdfGenerator {
         y += 24f
         drawCheckbox(canvas, MARGIN_L, y - 8f, 8.5f, !blank && b.outcome == RepairOutcome.INCOMPLETA, pLine)
         canvas.drawText(if (isEn) "Incomplete Repair:" else "Reparación Incompleta:", MARGIN_L + 13f, y, pBold)
+        val addMark = if (!blank && doc.waitingPart.enabled) "X" else " "
         canvas.drawText(
-            if (isEn) "DOA ( )   AxB ( )   Additional Part ( )   SMC.bin ( )   Wrong Part ( )   Escalation ( )"
-            else "DOA ( )   AxB ( )   Parte Adicional ( )   SMC.bin ( )   Parte Errada ( )   Elevación ( )",
+            if (isEn) "DOA ( )   AxB ( )   Additional Part ( $addMark )   SMC.bin ( )   Wrong Part ( )   Escalation ( )"
+            else "DOA ( )   AxB ( )   Parte Adicional ( $addMark )   SMC.bin ( )   Parte Errada ( )   Elevación ( )",
             154f,
             y,
             pSmall
@@ -462,7 +614,13 @@ object BoletaPdfGenerator {
         canvas.drawLine(224f, y + 2f, MARGIN_R - 4f, y + 2f, pLine)
         canvas.drawLine(154f, y + 18f, MARGIN_R - 4f, y + 18f, pLine)
 
-        val obsText = b.observations.ifBlank { DocumentationGenerator.generateBoletaObservations(doc) }
+        val obsText = b.observations.ifBlank {
+            val auto = DocumentationGenerator.generateBoletaObservations(doc)
+            // Si el técnico editó la documentación manualmente, se resume su procedimiento editado
+            if (fields.fullText != DocumentationGenerator.generate(doc, b) && fields.steps.isNotEmpty() && !doc.cid.enabled && !doc.waitingPart.enabled) {
+                fields.steps.take(3).joinToString("; ") { it.trimEnd('.') } + "."
+            } else auto
+        }
         if (!blank) {
             drawWrappedTextFirstLineOffset(
                 canvas = canvas,
@@ -504,32 +662,8 @@ object BoletaPdfGenerator {
         if (!blank) canvas.drawText(b.clientFullName.take(32), MARGIN_L + 90f, y - 1f, pHand)
 
         val sigBox = RectF(MARGIN_L + 20f, y + 10f, 290f, y + 66f)
-        if (!blank && b.signatureStrokes.isNotEmpty() && b.signatureCanvasWidth > 0f && b.signatureCanvasHeight > 0f) {
-            val sigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.rgb(15, 32, 80)
-                style = Paint.Style.STROKE
-                strokeWidth = 1.6f
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-            val scaleX = sigBox.width() / b.signatureCanvasWidth
-            val scaleY = sigBox.height() / b.signatureCanvasHeight
-            val scale = minOf(scaleX, scaleY)
-            val offsetX = sigBox.left + (sigBox.width() - b.signatureCanvasWidth * scale) / 2f
-            val offsetY = sigBox.top + (sigBox.height() - b.signatureCanvasHeight * scale) / 2f
-
-            b.signatureStrokes.forEach { stroke ->
-                if (stroke.points.size >= 2) {
-                    val path = Path()
-                    val first = stroke.points.first()
-                    path.moveTo(offsetX + first.first * scale, offsetY + first.second * scale)
-                    for (idx in 1 until stroke.points.size) {
-                        val pt = stroke.points[idx]
-                        path.lineTo(offsetX + pt.first * scale, offsetY + pt.second * scale)
-                    }
-                    canvas.drawPath(path, sigPaint)
-                }
-            }
+        if (mode != PdfMode.BLANK) {
+            drawSignature(canvas, b.signatureStrokes, b.signatureCanvasWidth, b.signatureCanvasHeight, sigBox)
         }
         canvas.drawLine(MARGIN_L + 20f, y + 68f, 290f, y + 68f, pLine)
         val pSigLabel = Paint(pSmall).apply { textAlign = Paint.Align.CENTER; color = Color.DKGRAY }
@@ -552,11 +686,16 @@ object BoletaPdfGenerator {
         drawSatisfactionFaces(canvas, pollX + 8f, y + 28f, if (blank) -1 else b.satisfactionRating)
     }
 
-    private fun drawNetserLogo(context: Context, canvas: Canvas, leftX: Float, topY: Float) {
+    internal fun drawNetserLogo(
+        context: Context,
+        canvas: Canvas,
+        leftX: Float,
+        topY: Float,
+        maxW: Float = 138f,
+        maxH: Float = 36f
+    ) {
         val raw = BitmapFactory.decodeResource(context.resources, R.drawable.logo_netser) ?: return
         val trimmed = trimWhitespace(raw)
-        val maxW = 138f
-        val maxH = 36f
         val scale = minOf(maxW / trimmed.width.toFloat(), maxH / trimmed.height.toFloat())
         val drawW = trimmed.width * scale
         val drawH = trimmed.height * scale
@@ -578,12 +717,13 @@ object BoletaPdfGenerator {
         val resId = when (brand) {
             EquipmentBrand.HP -> R.drawable.logo_hp
             EquipmentBrand.LENOVO -> R.drawable.logo_lenovo
+            EquipmentBrand.JJ -> return
         }
         val raw = BitmapFactory.decodeResource(context.resources, resId) ?: return
         val trimmed = trimWhitespace(raw)
         val (maxW, maxH) = when (brand) {
-            EquipmentBrand.HP -> 42f to 42f
             EquipmentBrand.LENOVO -> 96f to 28f
+            else -> 42f to 42f
         }
         val scale = minOf(maxW / trimmed.width.toFloat(), maxH / trimmed.height.toFloat())
         val drawW = trimmed.width * scale
@@ -636,7 +776,7 @@ object BoletaPdfGenerator {
         return Bitmap.createBitmap(src, left, top, cropW, cropH)
     }
 
-    private fun drawCheckbox(
+    internal fun drawCheckbox(
         canvas: Canvas,
         x: Float,
         y: Float,
