@@ -66,10 +66,26 @@ jobs:
           name: servidocpro-apks
           path: app/build/outputs/apk/**/*.apk
 
+      # Ejecucion manual: publica como pre-release un APK beta ya firmado (beta-dist/ServiDocPro-vX.Y.Z-beta.N.apk).
+      - name: Publish pre-signed beta APK (manual run)
+        if: github.event_name == 'workflow_dispatch' && hashFiles('beta-dist/*.apk') != ''
+        run: |
+          for apk in beta-dist/*.apk; do
+            TAG=$(basename "$apk" .apk | sed 's/^ServiDocPro-//')
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "La release $TAG ya existe"; continue
+            fi
+            gh release create "$TAG" "$apk" --prerelease --target "${GITHUB_SHA}" \
+              --title "ServiDoc Pro Beta ${TAG}" --notes-file beta-dist/NOTES.md
+          done
+          gh release delete beta-unsigned-build -y || true
+        env:
+          GH_TOKEN: ${{ github.token }}
+
       # Ejecucion manual: deja el APK beta sin firmar en un borrador de release (solo visible
       # para el dueno del repo) para firmarlo fuera de CI con la llave beta.
       - name: Upload unsigned beta APK to draft (manual run)
-        if: github.event_name == 'workflow_dispatch' && env.HAS_BETA_KEYSTORE != 'true'
+        if: github.event_name == 'workflow_dispatch' && env.HAS_BETA_KEYSTORE != 'true' && hashFiles('beta-dist/*.apk') == ''
         run: |
           gh release delete beta-unsigned-build -y || true
           gh release create beta-unsigned-build --draft --target "${GITHUB_SHA}" \
