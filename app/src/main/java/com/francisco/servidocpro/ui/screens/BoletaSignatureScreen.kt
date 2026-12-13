@@ -447,7 +447,7 @@ private fun HpLenovoBoletaForm(state: MainUiState, viewModel: ServiDocViewModel)
                                     cur.copy(parts = updated)
                                 }
                             },
-                            label = { Text(if (isEn) "Part #" else "N° de Parte") },
+                            label = { Text("P/N") },
                             singleLine = true,
                             modifier = Modifier.weight(0.9f)
                         )

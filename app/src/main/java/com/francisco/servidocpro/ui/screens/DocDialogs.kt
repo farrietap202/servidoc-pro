@@ -1,6 +1,16 @@
 package com.francisco.servidocpro.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -19,7 +29,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -32,7 +41,6 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,20 +83,69 @@ fun WaitingPartDialog(
     val quickParts = listOf("motherboard", "display", "keyboard", "battery", "ssd", "palmrest", "fan", "dc_jack")
         .mapNotNull { FaultCatalog.componentsById[it] }
 
-    AlertDialog(
+    val canSave = part.isNotBlank()
+    val save = {
+        onSave(
+            WaitingPartState(
+                enabled = true,
+                requiredPart = part.trim(),
+                requiredPartNumber = partNumber.trim(),
+                somethingChanged = changed,
+                changedDetail = if (changed) changedDetail.trim() else "",
+                carriedParts = carried,
+                carriedPartsDetail = if (carried == CarriedPartsNextVisit.NONE_CARRIED) "" else carriedDetail.trim()
+            )
+        )
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.HourglassTop, contentDescription = null) },
-        title = { Text(if (isEn) "Waiting for part" else "Esperando parte") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    if (isEn) "Which part is needed to complete the repair?" else "¿Qué parte es necesaria para la reparación?",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            if (isEn) "Waiting for part" else "Esperando parte",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Outlined.Close, contentDescription = if (isEn) "Close" else "Cerrar")
+                        }
+                    },
+                    actions = {
+                        Button(onClick = save, enabled = canSave, modifier = Modifier.padding(end = 8.dp)) {
+                            Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isEn) "Save" else "Guardar")
+                        }
+                    }
                 )
+            }
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                InfoBanner(
+                    text = if (isEn) "The repair stays incomplete. This is added to the documentation and the PDF order."
+                    else "La reparación queda incompleta. Esto se agrega a la documentación y a la boleta.",
+                    icon = Icons.Outlined.HourglassTop,
+                    container = MaterialTheme.colorScheme.tertiaryContainer,
+                    content = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+
+                QuestionTitle(1, if (isEn) "Which part is needed to complete the repair?" else "¿Qué parte se necesita para la reparación?")
                 OutlinedTextField(
                     value = part,
                     onValueChange = { part = it },
@@ -97,7 +154,7 @@ fun WaitingPartDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     quickParts.forEach { comp ->
                         val name = comp.localizedName(language).lowercase()
                         FilterChip(
@@ -115,22 +172,19 @@ fun WaitingPartDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text(
-                    if (isEn) "Was anything replaced on this visit?" else "¿Se cambió algo en esta visita?",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                QuestionTitle(2, if (isEn) "Was anything replaced on this visit?" else "¿Se cambió algo en esta visita?")
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = !changed,
                         onClick = { changed = false },
                         shape = SegmentedButtonDefaults.itemShape(0, 2)
-                    ) { Text("No", maxLines = 1) }
+                    ) { Text(if (isEn) "No" else "No se cambió", maxLines = 1) }
                     SegmentedButton(
                         selected = changed,
                         onClick = { changed = true },
                         shape = SegmentedButtonDefaults.itemShape(1, 2)
-                    ) { Text(if (isEn) "Yes" else "Sí", maxLines = 1) }
+                    ) { Text(if (isEn) "Yes" else "Sí se cambió", maxLines = 1) }
                 }
                 if (changed) {
                     OutlinedTextField(
@@ -142,23 +196,29 @@ fun WaitingPartDialog(
                     )
                 }
 
-                Text(
-                    if (isEn) "Will the parts you carried be needed for the next visit?"
-                    else "¿Las partes que llevas serán necesarias para la siguiente visita?",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                QuestionTitle(3, if (isEn) "Will the parts you carried be needed for the next visit?" else "¿Las partes que llevas serán necesarias en la siguiente visita?")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     CarriedPartsNextVisit.entries.forEach { option ->
-                        FilterChip(
-                            selected = carried == option,
+                        val selected = carried == option
+                        Surface(
                             onClick = { carried = option },
-                            label = { Text(option.label(language)) },
-                            leadingIcon = if (carried == option) {
-                                { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                            } else null,
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                            ),
                             modifier = Modifier.fillMaxWidth()
-                        )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(selected = selected, onClick = { carried = option })
+                                Text(option.label(language), style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
                     }
                 }
                 if (carried != CarriedPartsNextVisit.NONE_CARRIED) {
@@ -170,35 +230,39 @@ fun WaitingPartDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onSave(
-                        WaitingPartState(
-                            enabled = true,
-                            requiredPart = part.trim(),
-                            requiredPartNumber = partNumber.trim(),
-                            somethingChanged = changed,
-                            changedDetail = if (changed) changedDetail.trim() else "",
-                            carriedParts = carried,
-                            carriedPartsDetail = if (carried == CarriedPartsNextVisit.NONE_CARRIED) "" else carriedDetail.trim()
-                        )
-                    )
-                },
-                enabled = part.isNotBlank()
-            ) { Text(if (isEn) "Save" else "Guardar") }
-        },
-        dismissButton = {
-            Row {
+
                 if (initial.enabled) {
-                    TextButton(onClick = onRemove) { Text(if (isEn) "Remove" else "Quitar") }
+                    OutlinedButton(
+                        onClick = onRemove,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isEn) "Remove \"Waiting for part\"" else "Quitar \"Esperando parte\"")
+                    }
                 }
-                TextButton(onClick = onDismiss) { Text(if (isEn) "Cancel" else "Cancelar") }
+                Spacer(Modifier.height(16.dp))
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun QuestionTitle(number: Int, text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text(
+            text = "$number.",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.tertiary,
+            modifier = Modifier.width(22.dp)
+        )
+        Text(text = text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 /** Editor de pantalla completa para cambiar manualmente la documentación lista para copiar. */
@@ -219,7 +283,14 @@ fun EditDocumentationDialog(
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(if (isEn) "Edit documentation" else "Editar documentación", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Text(
+                            if (isEn) "Edit documentation" else "Editar documentación",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    },
                     navigationIcon = {
                         IconButton(onClick = onDismiss) {
                             Icon(Icons.Outlined.Close, contentDescription = if (isEn) "Close" else "Cerrar")

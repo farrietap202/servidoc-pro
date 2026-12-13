@@ -33,7 +33,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Clear
@@ -287,20 +286,19 @@ fun HomeScreen(
 
             if (!isJj) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = if (isEn) "Copy inspection:" else "Copiar inspección:",
+                        text = if (isEn) "Copy inspection" else "Copiar inspección",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
                     )
                     AssistChip(
                         onClick = { viewModel.copyInspectionToClipboard() },
-                        label = { Text(if (isEn) "Laptop / PC" else "Equipo") },
+                        label = { Text(if (isEn) "Laptop" else "Equipo") },
                         leadingIcon = { Icon(Icons.AutoMirrored.Outlined.FactCheck, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) }
                     )
                     AssistChip(
@@ -404,8 +402,6 @@ fun HomeScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(6.dp))
                         Text(
                             if (isEn) "Change" else "Cambiar",
                             style = MaterialTheme.typography.labelLarge,
@@ -1103,28 +1099,30 @@ private fun AiCard(state: MainUiState, viewModel: ServiDocViewModel) {
                     shape = RoundedCornerShape(Ui.ControlRadius),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.padding(start = 12.dp, top = 10.dp, end = 4.dp, bottom = 2.dp)) {
+                        Text(
+                            suggestion.sourceLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.padding(end = 8.dp)
+                        )
+                        if (suggestion.explanation.isNotBlank()) {
                             Text(
-                                suggestion.sourceLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
+                                suggestion.explanation,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp, end = 8.dp)
                             )
-                            if (suggestion.explanation.isNotBlank()) {
-                                Text(suggestion.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
                         }
                         TextButton(
                             onClick = { viewModel.rewriteWithAiAgain() },
-                            enabled = !state.isAiLoading
+                            enabled = !state.isAiLoading,
+                            modifier = Modifier.align(Alignment.End)
                         ) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (isEn) "Reword" else "Otra versión", maxLines = 1)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isEn) "Write another version" else "Redactar otra versión", maxLines = 1)
                         }
                     }
                 }

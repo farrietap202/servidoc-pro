@@ -77,7 +77,10 @@ fun SectionHeader(
     accent: Color = MaterialTheme.colorScheme.primary,
     trailing: (@Composable () -> Unit)? = null
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+    Row(
+        verticalAlignment = if (subtitle.isNullOrBlank()) Alignment.CenterVertically else Alignment.Top,
+        modifier = Modifier.fillMaxWidth()
+    ) {
         if (number != null || icon != null) {
             Surface(
                 shape = CircleShape,
